@@ -37,7 +37,7 @@ Disetujui oleh: Product Owner / Project Sponsor
 
 1. **Penurunan Status Jujur (`task-status.md`)**: 12+ task yang sebelumnya ditandai `DONE` padahal masih memiliki `TODO` nyata atau pelanggaran urutan FS (`TASK-007, 008, 009, 013, 017, 018, 021, 022, 023, 031, 032, 040`, ditambah catatan merge-gate pada `TASK-003/004`) diturunkan ke `IN REVIEW` / `IN PROGRESS` agar progres dan angka `sprint-progress.md` mencerminkan kondisi sebenarnya.
 2. **Blocker Aktif yang Jujur**:
-   - `BL-003` tetap **OPEN** sampai repo bersih & branch protection aktif (`Q12`).
+   - `BL-003` **RESOLVED** (29 Nov 2026): repo bersih `nazhoir/postren-r1` dan branch protection aktif di `main`/`develop` (`Q12`). Repo dibuat public atas keputusan PO karena branch protection tidak tersedia pada private plan Free. Integrasi Vercel lama belum dihapus.
    - `BL-004` tetap **OPEN** untuk kredensial produksi/staging nyata (`SMTP`, `Turnstile`, `S3/MinIO`).
    - `BL-006` **REOPENED** untuk akuisisi yayasan pilot nyata sebelum UAT Go-Live R1 (`Q3`).
 3. **Pengakhiran Simulasi FTE Fiktif**: seluruh angka jam 3,0/3,5 FTE dihapus dari rencana kerja dan diganti dengan **milestone prioritas + quality gate** yang sesuai kapasitas nyata 1 developer + AI-assisted + human reviewer (`Q2`).
