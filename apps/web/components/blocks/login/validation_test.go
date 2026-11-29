@@ -1,0 +1,43 @@
+package login
+
+import "testing"
+
+func TestValidate(t *testing.T) {
+	tests := []struct {
+		name     string
+		niy      string
+		password string
+		want     []string
+	}{
+		{name: "empty", want: []string{"niy", "password"}},
+		{name: "whitespace", niy: "  ", password: "\t", want: []string{"niy", "password"}},
+		{name: "missing password", niy: "2026001", want: []string{"password"}},
+		{name: "valid", niy: "2026001", password: "rahasia", want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			errs := Validate(tt.niy, tt.password)
+			if len(errs) != len(tt.want) {
+				t.Fatalf("errors = %v, want fields %v", errs, tt.want)
+			}
+			for _, field := range tt.want {
+				if !errs.Has(field) {
+					t.Fatalf("missing error for %q: %v", field, errs)
+				}
+				if errs[field] == "" {
+					t.Fatalf("empty message for %q", field)
+				}
+			}
+		})
+	}
+}
+
+func TestAriaFor(t *testing.T) {
+	if len(AriaFor(FieldErrors{}, "niy")) != 0 {
+		t.Fatal("clean field should have no ARIA error attributes")
+	}
+	attrs := AriaFor(FieldErrors{"niy": "wajib"}, "niy")
+	if attrs["aria-invalid"] != "true" || attrs["aria-describedby"] != "niy-error" {
+		t.Fatalf("unexpected ARIA attributes: %v", attrs)
+	}
+}

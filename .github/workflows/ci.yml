@@ -1,0 +1,197 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main, postren-2026]
+  pull_request:
+    branches: [develop, main, postren-2026]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-lint:
+    name: Test, Lint & Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MIN_TOTAL_COV: ${{ vars.MIN_TOTAL_COV || '0' }}
+      MIN_DOMAIN_COV: ${{ vars.MIN_DOMAIN_COV || '0' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Go 1.27.4
+        uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+        with:
+          go-version: '1.27.4'
+          cache: true
+
+      - name: Show Go version
+        run: go version
+
+      - name: Download and verify modules
+        run: |
+          go mod download
+          go mod verify
+
+      - name: Check go.mod and go.sum are tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+      - name: Build all packages
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Run golangci-lint (includes gosec & staticcheck)
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          args: --timeout=5m
+
+      - name: Test with race detector and coverage
+        run: go test -v -race -count=1 -coverprofile=coverage.out ./...
+
+      - name: Phased coverage summary & gate (Q12)
+        run: |
+          total_cov=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+          domain_cov=$(go test -cover ./packages/domain/... | awk '/coverage:/ {gsub("%","",$5); sum+=$5; n++} END {if (n>0) printf "%.1f", sum/n; else print "0.0"}')
+          app_cov=$(go test -cover ./packages/application/... | awk '/coverage:/ {gsub("%","",$5); sum+=$5; n++} END {if (n>0) printf "%.1f", sum/n; else print "0.0"}')
+          echo "Coverage Summary -> Total: ${total_cov}% | Domain: ${domain_cov}% | Application: ${app_cov}%"
+          echo "Thresholds       -> MIN_TOTAL_COV: ${MIN_TOTAL_COV}% | MIN_DOMAIN_COV: ${MIN_DOMAIN_COV}%"
+          awk -v actual="$total_cov" -v min="$MIN_TOTAL_COV" 'BEGIN { if (actual + 0 < min + 0) { printf "FAIL: total coverage %.1f%% < %.1f%%\n", actual, min; exit 1 } }'
+          awk -v actual="$domain_cov" -v min="$MIN_DOMAIN_COV" 'BEGIN { if (actual + 0 < min + 0) { printf "FAIL: domain coverage %.1f%% < %.1f%%\n", actual, min; exit 1 } }'
+
+      - name: Architecture import boundary
+        run: go test ./packages/archcheck/... -count=1
+
+      - name: Prototype accessibility regression
+        run: go test ./tests/a11y -count=1
+
+      - name: API contract matches openapi.yaml
+        run: go test ./packages/adapter/api/... -run TestContract -count=1
+
+  security:
+    name: Secrets & Vulnerability Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Go 1.27.4
+        uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
+        with:
+          go-version: '1.27.4'
+          cache: true
+
+      - name: Install Task CLI v3.52.0
+        run: |
+          go install github.com/go-task/task/v3/cmd/task@v3.52.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: govulncheck (source mode, pinned)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  migrations:
+    name: Migrations & Seed Idempotency
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postren_ci
+          POSTGRES_PASSWORD: postren_ci_password
+          POSTGRES_DB: postren_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postren_ci -d postren_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Initialize non-superuser app role
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGPASSWORD: postren_ci_password
+          POSTGRES_USER: postren_ci
+          POSTGRES_DB: postren_ci
+          POSTGRES_APP_PASSWORD: postren_ci_app_password
+        run: |
+          sh ./docker/db/init/01-app-role.sh
+
+      - name: Verify migrations (up -> down -> up)
+        env:
+          DATABASE_URL: postgres://postren_ci:postren_ci_password@127.0.0.1:5432/postren_ci?sslmode=disable
+        run: |
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/migrations:/migrations:ro" \
+            migrate/migrate:v4.18.3 \
+            -path /migrations -database "$DATABASE_URL" up
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/migrations:/migrations:ro" \
+            migrate/migrate:v4.18.3 \
+            -path /migrations -database "$DATABASE_URL" down -all
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/migrations:/migrations:ro" \
+            migrate/migrate:v4.18.3 \
+            -path /migrations -database "$DATABASE_URL" up
+
+      - name: Verify seed.sql idempotency (load twice)
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGPASSWORD: postren_ci_password
+        run: |
+          psql -v ON_ERROR_STOP=1 -U postren_ci -d postren_ci -f tests/fixtures/seed.sql
+          psql -v ON_ERROR_STOP=1 -U postren_ci -d postren_ci -f tests/fixtures/seed.sql
+
+  docker-and-trivy:
+    name: Docker Build & Trivy Hard Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build runtime image with BuildKit GHA cache
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          load: true
+          push: false
+          tags: postren/web:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trivy vulnerability scan (CRITICAL/HIGH hard gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: postren/web:${{ github.sha }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'

@@ -1,0 +1,12 @@
+package pages
+
+import (
+	"postren/apps/web/layouts"
+	"postren/packages/ui/components/componentexample"
+)
+
+templ Home() {
+	@layouts.Base("postren") {
+		@componentexample.ComponentExample()
+	}
+}

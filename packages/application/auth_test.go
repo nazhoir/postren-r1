@@ -1,0 +1,153 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"postren/packages/domain"
+)
+
+type memoryAccounts struct {
+	byNIY map[string]*domain.LoginAccount
+	save  int
+}
+
+func (m *memoryAccounts) FindByNIY(_ context.Context, niy string) (*domain.LoginAccount, error) {
+	acc, ok := m.byNIY[niy]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	copy := *acc
+	return &copy, nil
+}
+
+func (m *memoryAccounts) Save(_ context.Context, acc *domain.LoginAccount) error {
+	copy := *acc
+	m.byNIY[acc.NIY] = &copy
+	m.save++
+	return nil
+}
+
+type memorySessions struct{ issued int }
+
+func (m *memorySessions) Create(context.Context, string) (string, error) {
+	m.issued++
+	return "session-token", nil
+}
+
+func (m *memorySessions) Get(context.Context, string) (string, error) {
+	return "user-1", nil
+}
+
+type recordingNotifier struct{ codes []string }
+
+func (r *recordingNotifier) SendOTP(_ context.Context, _, _, code string) error {
+	r.codes = append(r.codes, code)
+	return nil
+}
+
+func newFixture(password string) (*AuthService, *memoryAccounts, *memorySessions, *recordingNotifier, *time.Time) {
+	hash, _ := HashPassword(password)
+	now := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	clock := &now
+	accounts := &memoryAccounts{byNIY: map[string]*domain.LoginAccount{
+		"123456": {
+			Account: domain.Account{ID: "acc-1", UserID: "user-1", PasswordHash: hash},
+			NIY:     "123456", Email: "user@pilot.postren.example",
+		},
+	}}
+	sessions := &memorySessions{}
+	notifier := &recordingNotifier{}
+	svc := NewAuthService(accounts, sessions, notifier, func() time.Time { return *clock })
+	return svc, accounts, sessions, notifier, clock
+}
+
+func TestHashPasswordRoundTrip(t *testing.T) {
+	hash, err := HashPassword("secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !VerifyPassword(hash, "secret") {
+		t.Fatal("correct password rejected")
+	}
+	if VerifyPassword(hash, "wrong") {
+		t.Fatal("wrong password accepted")
+	}
+	if VerifyPassword("not-a-hash", "secret") {
+		t.Fatal("malformed hash accepted")
+	}
+}
+
+func TestLoginSuccessResetsFailures(t *testing.T) {
+	svc, accounts, sessions, _, _ := newFixture("secret")
+	acc := accounts.byNIY["123456"]
+	acc.FailedAttempts = 4
+	firstFailure := time.Now().UTC()
+	acc.FirstFailureAt = &firstFailure
+
+	token, err := svc.Login(context.Background(), "123456", "secret")
+	if err != nil || token != "session-token" {
+		t.Fatalf("token=%q err=%v", token, err)
+	}
+	if sessions.issued != 1 || accounts.byNIY["123456"].FailedAttempts != 0 {
+		t.Fatalf("sessions=%d failures=%d", sessions.issued, accounts.byNIY["123456"].FailedAttempts)
+	}
+}
+
+func TestLoginUnknownNIYIsGeneric(t *testing.T) {
+	svc, _, sessions, _, _ := newFixture("secret")
+	_, err := svc.Login(context.Background(), "999999", "secret")
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("got %v", err)
+	}
+	if sessions.issued != 0 {
+		t.Fatal("session issued for unknown account")
+	}
+}
+
+func TestFiveFailuresLockAccount(t *testing.T) {
+	svc, accounts, _, notifier, _ := newFixture("secret")
+	for i := 0; i < 5; i++ {
+		if _, err := svc.Login(context.Background(), "123456", "bad"); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatalf("failure %d: got %v", i+1, err)
+		}
+	}
+	lockedUntil := accounts.byNIY["123456"].LockedUntil
+	if lockedUntil == nil || !lockedUntil.After(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)) {
+		t.Fatal("account not locked")
+	}
+	if len(notifier.codes) != 1 {
+		t.Fatalf("OTP sent %d times, want 1", len(notifier.codes))
+	}
+	if _, err := svc.Login(context.Background(), "123456", "secret"); !errors.Is(err, ErrAccountLocked) {
+		t.Fatalf("locked login: got %v", err)
+	}
+}
+
+func TestLockoutExpires(t *testing.T) {
+	svc, _, _, _, now := newFixture("secret")
+	for i := 0; i < 5; i++ {
+		_, _ = svc.Login(context.Background(), "123456", "bad")
+	}
+	*now = now.Add(16 * time.Minute)
+	if _, err := svc.Login(context.Background(), "123456", "secret"); err != nil {
+		t.Fatalf("login after lockout expiry: %v", err)
+	}
+}
+
+func TestFailuresOutsideWindowReset(t *testing.T) {
+	svc, accounts, _, notifier, now := newFixture("secret")
+	for i := 0; i < 4; i++ {
+		_, _ = svc.Login(context.Background(), "123456", "bad")
+	}
+	*now = now.Add(16 * time.Minute)
+	_, _ = svc.Login(context.Background(), "123456", "bad")
+	if accounts.byNIY["123456"].FailedAttempts != 1 {
+		t.Fatalf("failures = %d, want 1", accounts.byNIY["123456"].FailedAttempts)
+	}
+	if len(notifier.codes) != 0 {
+		t.Fatalf("OTP sent before lockout: %d", len(notifier.codes))
+	}
+}

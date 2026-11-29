@@ -1,0 +1,94 @@
+package sidebar
+
+import (
+	"strconv"
+
+	"postren/packages/ui/components/dropdownmenu"
+	"postren/packages/ui/components/icon"
+	"postren/packages/ui/components/sidebar"
+)
+
+type Team struct {
+	Name string
+	Logo func(...icon.Props) templ.Component
+	Plan string
+}
+
+func teamLogoHidden(i int) string {
+	if i == 0 {
+		return ""
+	}
+	return " hidden"
+}
+
+templ TeamSwitcher(teams []Team) {
+	if len(teams) > 0 {
+		@sidebar.Menu() {
+			@sidebar.MenuItem() {
+				@dropdownmenu.DropdownMenu(dropdownmenu.Props{ID: "sidebar-team-menu"}) {
+					@sidebar.MenuButton(sidebar.MenuButtonProps{
+						Size:       sidebar.MenuButtonSizeLg,
+						Class:      "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground",
+						Attributes: dropdownmenu.Trigger(ctx),
+					}) {
+						<div class="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+							// Render every logo up front; the page script shows the active one.
+							for i, team := range teams {
+								@team.Logo(icon.Props{
+									Class:      teamLogoHidden(i),
+									Attributes: templ.Attributes{"data-sidebar-team-logo": strconv.Itoa(i)},
+								})
+							}
+						</div>
+						<div class="grid flex-1 text-left text-sm leading-tight">
+							<span class="truncate font-medium" data-sidebar-team-name>{ teams[0].Name }</span>
+							<span class="truncate text-xs" data-sidebar-team-plan>{ teams[0].Plan }</span>
+						</div>
+						@icon.ChevronsUpDown(icon.Props{Class: "ml-auto"})
+					}
+					@dropdownmenu.Content(dropdownmenu.ContentProps{
+						Class:      "w-fit",
+						Align:      dropdownmenu.AlignStart,
+						Side:       dropdownmenu.SideRight,
+						SideOffset: 4,
+					}) {
+						@dropdownmenu.Group() {
+							@dropdownmenu.Label(dropdownmenu.LabelProps{Class: "text-xs text-muted-foreground"}) {
+								Teams
+							}
+							for i, team := range teams {
+								@dropdownmenu.Item(dropdownmenu.ItemProps{
+									Class: "gap-2 p-2",
+									Attributes: templ.Attributes{
+										"data-sidebar-team-index": strconv.Itoa(i),
+										"data-sidebar-team-plan":  team.Plan,
+									},
+								}) {
+									<div class="flex size-6 items-center justify-center rounded-md border">
+										@team.Logo()
+									</div>
+									{ team.Name }
+									@dropdownmenu.Shortcut() {
+										⌘{ strconv.Itoa(i + 1) }
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	<script type="module" nonce={ templ.GetNonce(ctx) }>
+		// The pendant of useSidebar().isMobile in the block: the menu reads
+		// its side when it opens, onMobileChange keeps it current until the
+		// block is swapped out.
+		// side={isMobile ? "bottom" : "right"}
+		// The id names the menu popup, its positioner holds the side.
+		const menu = document.getElementById("sidebar-team-menu")?.parentElement;
+		window.templ.sidebar.onMobileChange((isMobile) => {
+			if (!menu?.isConnected) return false;
+			menu.setAttribute("data-templ-side", isMobile ? "bottom" : "right");
+		});
+	</script>
+}

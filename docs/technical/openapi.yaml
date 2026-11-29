@@ -1,0 +1,1317 @@
+openapi: 3.0.3
+info:
+  title: Postren API
+  version: 1.1.0
+  description: >-
+    Single Source of Truth (SSOT) kontrak REST API Postren (menggantikan Swagger 2.0
+    swaggo/swag pada ADR-004). Seluruh endpoint bisnis berada di bawah /api/v1 dan
+    menolak cookie sesi 100%; penerbitan token dari sesi web menggunakan rute web
+    berproteksi CSRF POST /app/api-tokens. Detail alur lengkap ada di API-Documentation.md.
+servers:
+  - url: https://{tenant}.example.com
+    variables:
+      tenant:
+        default: demo
+        description: Subdomain yayasan (foundation). Tenant ditetapkan server dari subdomain atau token, bukan dari body client.
+security:
+  - BearerAuth: []
+tags:
+  - name: health
+    description: Probe liveness dan readiness infrastruktur
+  - name: auth
+    description: Penerbitan dan pencabutan opaque API token (machine-to-machine)
+  - name: students
+    description: Data siswa tenant
+  - name: ppdb
+    description: Pendaftaran PPDB publik dan keputusan seleksi
+  - name: finance
+    description: Tagihan, pembayaran manual, dan refund idempoten
+  - name: attendance
+    description: Pencatatan dan rekap absensi
+  - name: reports
+    description: Laporan KPI yayasan
+  - name: webhooks
+    description: Manajemen langganan webhook tenant dan rotasi kunci HMAC
+paths:
+  /healthz:
+    get:
+      tags: [health]
+      operationId: healthz
+      summary: Liveness probe tanpa cek database
+      description: Probe publik tanpa autentikasi dan tanpa tenant; selalu merespons cepat selama proses HTTP hidup.
+      security: []
+      responses:
+        '200':
+          description: Proses HTTP hidup
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /readyz:
+    get:
+      tags: [health]
+      operationId: readyz
+      summary: Readiness probe dengan cek PostgreSQL pgxpool.Ping (timeout 2 detik)
+      description: Probe publik tanpa autentikasi untuk mengukur ketersediaan layanan (SRS-NFR-002) dan statistik pool DB (open, idle, in_use).
+      security: []
+      responses:
+        '200':
+          description: Layanan siap menerima trafik (DB sehat)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyResponse'
+        '503':
+          description: Layanan tidak siap (PostgreSQL unreachable atau timeout > 2 detik)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyErrorResponse'
+  /api/v1/auth/token:
+    post:
+      tags: [auth]
+      operationId: issueApiToken
+      summary: Terbitkan opaque API token via kredensial machine/API
+      description: >-
+        Pertukaran kredensial NIY + password khusus klien API/machine-to-machine.
+        Endpoint ini TIDAK menerima session_exchange maupun cookie sesi web.
+        Admin Yayasan yang menerbitkan token dari browser wajib menggunakan rute web
+        berproteksi CSRF POST /app/api-tokens.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '200':
+          description: Token API diterbitkan (nilai token mentah hanya tampil sekali)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/auth/tokens/{id}:
+    delete:
+      tags: [auth]
+      operationId: revokeApiToken
+      summary: Cabut API token secara permanen
+      description: Menandai api_token.revoked_at untuk token milik foundation terkait dan mencatat audit log.
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Token berhasil dicabut
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRevokeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/students:
+    get:
+      tags: [students]
+      operationId: listStudents
+      summary: Daftar siswa dalam foundation
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: filter_institution_id
+          in: query
+          required: false
+          description: Allowlist filter berdasarkan institution_id dalam foundation aktif.
+          schema:
+            type: string
+        - name: filter_status
+          in: query
+          required: false
+          description: Allowlist filter status siswa.
+          schema:
+            type: string
+            enum: [active, inactive, graduated, transferred]
+        - name: sort
+          in: query
+          required: false
+          description: Allowlist kolom pengurutan; nilai di luar allowlist ditolak (400).
+          schema:
+            type: string
+            enum: [name_asc, name_desc, niy_asc, niy_desc, created_at_desc]
+            default: name_asc
+      responses:
+        '200':
+          description: Daftar siswa terpaginasi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '408':
+          $ref: '#/components/responses/RequestTimeout'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/ppdb/applications:
+    post:
+      tags: [ppdb]
+      operationId: createPpdbApplication
+      summary: Kirim pendaftaran PPDB publik
+      description: >-
+        Form publik tanpa akun. Tenant ditetapkan server dari subdomain (bukan body).
+        Wajib menyertakan captcha_token (Cloudflare Turnstile diverifikasi server-side)
+        dan consent wali (granted/declined). Bila consent = declined, data anak tidak
+        diproses dan server merespons 403 sesuai UU PDP (F-13.9).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PPDBApplicationRequest'
+      responses:
+        '201':
+          description: Pendaftaran diterima dan X-Link-Token (>=128-bit) diterbitkan sekali
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PPDBApplicationCreatedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: Consent ditolak (consent = declined) atau verifikasi Turnstile gagal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/ppdb/applications/{id}:
+    get:
+      tags: [ppdb]
+      operationId: getPpdbApplication
+      summary: Cek status pendaftaran PPDB lewat X-Link-Token dan tanggal lahir
+      description: >-
+        Memerlukan header X-Link-Token (entropi minimal 128-bit, tidak boleh lewat query
+        string agar tidak bocor ke log/Referer) dan parameter verifikasi birth_date.
+      security:
+        - LinkTokenHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/LinkTokenHeaderParam'
+        - name: birth_date
+          in: query
+          required: true
+          description: Tanggal lahir calon siswa (YYYY-MM-DD) sebagai faktor verifikasi kedua.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Status pendaftaran PPDB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PPDBApplicationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/ppdb/applications/{id}/decision:
+    post:
+      tags: [ppdb]
+      operationId: decidePpdbApplication
+      summary: Tetapkan keputusan seleksi PPDB
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Keputusan seleksi disimpan dan outbox event ppdb.decided dicatat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PPDBApplicationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/invoices:
+    get:
+      tags: [finance]
+      operationId: listInvoices
+      summary: Daftar tagihan dalam foundation
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: filter_status
+          in: query
+          required: false
+          description: Allowlist filter status tagihan.
+          schema:
+            type: string
+            enum: [unpaid, paid, overdue]
+        - name: filter_student_id
+          in: query
+          required: false
+          description: Allowlist filter berdasarkan student_id.
+          schema:
+            type: string
+        - name: sort
+          in: query
+          required: false
+          description: Allowlist kolom pengurutan.
+          schema:
+            type: string
+            enum: [due_date_asc, due_date_desc, created_at_desc, amount_desc]
+            default: due_date_asc
+      responses:
+        '200':
+          description: Daftar tagihan terpaginasi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '408':
+          $ref: '#/components/responses/RequestTimeout'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/payments:
+    post:
+      tags: [finance]
+      operationId: recordPayment
+      summary: Catat pembayaran manual (idempoten via PostgreSQL)
+      description: >-
+        Header Idempotency-Key wajib dan dipersist di tabel idempotency_key PostgreSQL
+        (TTL 24 jam). Request ulang dengan key sama + payload sama memutar ulang respons
+        awal; key sama + payload berbeda mengembalikan 409 CONFLICT.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+      responses:
+        '201':
+          description: Pembayaran tercatat pada payment_ledger dan event payment.recorded ditulis ke outbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/RequestTimeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/payments/{id}/refund:
+    post:
+      tags: [finance]
+      operationId: refundPayment
+      summary: Proses refund pembayaran (idempoten via PostgreSQL)
+      description: Mencatat entri refund append-only di payment_ledger beserta actor dan alasan di audit_log.
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+      responses:
+        '200':
+          description: Refund berhasil dicatat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/RequestTimeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/attendance:
+    get:
+      tags: [attendance]
+      operationId: listAttendance
+      summary: Rekap absensi siswa
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: filter_student_id
+          in: query
+          required: false
+          description: Allowlist filter berdasarkan student_id.
+          schema:
+            type: string
+        - name: filter_date_from
+          in: query
+          required: false
+          description: Allowlist filter tanggal mulai (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: filter_date_to
+          in: query
+          required: false
+          description: Allowlist filter tanggal akhir (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: filter_status
+          in: query
+          required: false
+          description: Allowlist filter status kehadiran.
+          schema:
+            $ref: '#/components/schemas/AttendanceStatus'
+        - name: sort
+          in: query
+          required: false
+          description: Allowlist kolom pengurutan.
+          schema:
+            type: string
+            enum: [date_desc, date_asc, student_id_asc]
+            default: date_desc
+      responses:
+        '200':
+          description: Rekap absensi terpaginasi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '408':
+          $ref: '#/components/responses/RequestTimeout'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [attendance]
+      operationId: recordAttendance
+      summary: Catat absensi siswa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttendanceRequest'
+      responses:
+        '201':
+          description: Absensi berhasil dicatat dan event attendance.recorded ditulis ke outbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/reports/kpi:
+    get:
+      tags: [reports]
+      operationId: getKpiReport
+      summary: Laporan KPI konsolidasi yayasan
+      parameters:
+        - name: filter_institution_id
+          in: query
+          required: false
+          description: Opsional filter KPI untuk satu lembaga dalam foundation aktif.
+          schema:
+            type: string
+        - name: filter_period
+          in: query
+          required: false
+          description: Opsional filter periode akademik (mis. 2026-S1).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: KPI yayasan berhasil dihitung dari data real
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KPIResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '408':
+          $ref: '#/components/responses/RequestTimeout'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/webhooks:
+    get:
+      tags: [webhooks]
+      operationId: listWebhooks
+      summary: Daftar langganan webhook milik foundation
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Daftar webhook terpaginasi (tanpa secret mentah)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [webhooks]
+      operationId: createWebhook
+      summary: Daftarkan langganan webhook baru
+      description: >-
+        URL wajib HTTPS publik. Server menegakkan perlindungan anti-SSRF saat registrasi
+        maupun saat pengiriman (menolak localhost, loopback, RFC1918, link-local 169.254.0.0/16,
+        IPv6 ULA/link-local, dan HTTP redirect ke IP privat via custom DialContext).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookCreateRequest'
+      responses:
+        '201':
+          description: Webhook terdaftar; secret mentah hanya ditampilkan sekali
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscriptionCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/webhooks/{id}:
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhook
+      summary: Nonaktifkan atau hapus langganan webhook
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Langganan webhook dinonaktifkan (status = revoked)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeleteResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/webhooks/{id}/rotate:
+    post:
+      tags: [webhooks]
+      operationId: rotateWebhook
+      summary: Rotasi kunci penandatangan webhook tenant dengan grace window
+      description: >-
+        Menaikkan key_version dan mengembalikan secret baru sekali. Selama grace window
+        (default 24 jam), pengirim dapat menyertakan verifikasi transisi sehingga konsumen
+        memiliki waktu mengganti secret tanpa downtime.
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Kunci baru diterbitkan (tampil sekali) dengan jendela transisi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscriptionRotated'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Opaque API token per foundation (disimpan sebagai SHA-256 hash di api_token).
+    LinkTokenHeader:
+      type: apiKey
+      in: header
+      name: X-Link-Token
+      description: Token akses pendaftaran PPDB publik minimal 128-bit (wajib dikirim via header, bukan query string).
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      description: UUIDv7 identifier resource.
+      schema:
+        type: string
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Kunci idempotency unik per mutasi uang (dipersist di PostgreSQL selama 24 jam).
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    LinkTokenHeaderParam:
+      name: X-Link-Token
+      in: header
+      required: true
+      description: Token link PPDB (>=128-bit) yang diberikan saat pendaftaran dibuat.
+      schema:
+        type: string
+        minLength: 32
+  responses:
+    BadRequest:
+      description: Permintaan tidak valid (format JSON/parameter/allowlist gagal)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Kredensial atau token tidak valid, dicabut, atau kedaluwarsa
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Hak akses ditolak, lintas foundation, atau consent ditolak
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource tidak ditemukan dalam foundation aktif
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RequestTimeout:
+      description: Context deadline atau batas waktu pemrosesan terlampaui
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Konflik idempotency (payload berbeda), duplikasi, atau transisi status tidak sah
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnprocessableEntity:
+      description: Payload valid secara sintaks tetapi melanggar aturan validasi domain
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Rate limit terlampaui
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalServerError:
+      description: Kesalahan internal server
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: Layanan atau dependensi kritis (DB / master secret webhook) tidak tersedia
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNPROCESSABLE_ENTITY
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - TIMEOUT
+            - CONFLICT
+            - RATE_LIMITED
+            - INTERNAL
+            - SERVICE_UNAVAILABLE
+        message:
+          type: string
+        request_id:
+          type: string
+    PageMeta:
+      type: object
+      required: [page, page_size, total, has_next]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+        has_next:
+          type: boolean
+    HealthResponse:
+      type: object
+      required: [status, request_id]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        request_id:
+          type: string
+    DBPoolStats:
+      type: object
+      required: [open, idle, in_use]
+      properties:
+        open:
+          type: integer
+          minimum: 0
+        idle:
+          type: integer
+          minimum: 0
+        in_use:
+          type: integer
+          minimum: 0
+    ReadyResponse:
+      type: object
+      required: [status, db_pool, request_id]
+      properties:
+        status:
+          type: string
+          enum: [ready]
+        db_pool:
+          $ref: '#/components/schemas/DBPoolStats'
+        request_id:
+          type: string
+    ReadyErrorResponse:
+      type: object
+      required: [code, message, status, db_pool, request_id]
+      properties:
+        code:
+          type: string
+          enum: [SERVICE_UNAVAILABLE]
+        message:
+          type: string
+        status:
+          type: string
+          enum: [not_ready]
+        db_pool:
+          $ref: '#/components/schemas/DBPoolStats'
+        request_id:
+          type: string
+    TokenRequest:
+      type: object
+      required: [grant_type, niy, password]
+      properties:
+        grant_type:
+          type: string
+          enum: [password]
+          description: Hanya grant machine/credential; web session exchange tidak diizinkan pada /api/v1.
+        niy:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          format: password
+          minLength: 8
+    TokenResponse:
+      type: object
+      required: [id, token, expires_in, request_id]
+      properties:
+        id:
+          type: string
+          description: UUIDv7 token untuk keperluan audit dan pencabutan via DELETE /api/v1/auth/tokens/{id}.
+        token:
+          type: string
+          description: Opaque Bearer token mentah; hanya ditampilkan sekali.
+        expires_in:
+          type: integer
+          example: 3600
+        request_id:
+          type: string
+    TokenRevokeResponse:
+      type: object
+      required: [id, revoked_at, request_id]
+      properties:
+        id:
+          type: string
+        revoked_at:
+          type: string
+          format: date-time
+        request_id:
+          type: string
+    Student:
+      type: object
+      required: [id, niy, name]
+      properties:
+        id:
+          type: string
+        niy:
+          type: string
+        name:
+          type: string
+        institution_id:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, graduated, transferred]
+    StudentListResponse:
+      type: object
+      required: [data, meta, request_id]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Student'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+        request_id:
+          type: string
+    PPDBStatus:
+      type: string
+      enum:
+        - draft
+        - submitted
+        - verified
+        - tested
+        - interviewed
+        - accepted
+        - rejected
+        - re_registered
+        - paid
+        - placed
+        - checked_in
+    PPDBApplicationRequest:
+      type: object
+      required:
+        - name
+        - nik
+        - place_of_birth
+        - date_of_birth
+        - guardian_name
+        - guardian_email
+        - institution_id
+        - captcha_token
+        - consent
+      properties:
+        name:
+          type: string
+        nik:
+          type: string
+          description: Dienkripsi server dengan AES-256-GCM + tenant-scoped blind index HMAC.
+        place_of_birth:
+          type: string
+        date_of_birth:
+          type: string
+          format: date
+        guardian_name:
+          type: string
+        guardian_email:
+          type: string
+          format: email
+        address:
+          type: string
+        institution_id:
+          type: string
+          description: Divalidasi server terhadap foundation dari subdomain.
+        major_id:
+          type: string
+          description: Opsional; divalidasi server terhadap institution dan foundation.
+        captcha_token:
+          type: string
+          description: Token Cloudflare Turnstile yang diverifikasi server-side.
+        consent:
+          type: string
+          enum: [granted, declined]
+          description: Persetujuan pemrosesan data anak (UU PDP). Nilai declined menghasilkan 403 dan menolak pemrosesan data.
+    PPDBApplicationResponse:
+      type: object
+      required: [id, status, institution_id, request_id]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/PPDBStatus'
+        institution_id:
+          type: string
+        major_id:
+          type: string
+          nullable: true
+        decision_reason:
+          type: string
+          nullable: true
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+        request_id:
+          type: string
+    PPDBApplicationCreatedResponse:
+      type: object
+      required: [id, status, institution_id, link_token, request_id]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/PPDBStatus'
+        institution_id:
+          type: string
+        link_token:
+          type: string
+          description: Token akses minimal 128-bit; hanya ditampilkan sekali untuk dipakai pada header X-Link-Token.
+        request_id:
+          type: string
+    DecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [accepted, rejected]
+        reason:
+          type: string
+    Invoice:
+      type: object
+      required: [id, number, student_id, amount, currency, due_date, status]
+      properties:
+        id:
+          type: string
+        number:
+          type: string
+        student_id:
+          type: string
+        amount:
+          type: integer
+          minimum: 0
+          description: Nominal tagihan dalam satuan mata uang terkecil (Rupiah bulat untuk IDR).
+        currency:
+          type: string
+          example: IDR
+        due_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [unpaid, paid, overdue]
+    InvoiceListResponse:
+      type: object
+      required: [data, meta, request_id]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invoice'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+        request_id:
+          type: string
+    PaymentRequest:
+      type: object
+      required: [invoice_id, amount, method]
+      properties:
+        invoice_id:
+          type: string
+        amount:
+          type: integer
+          minimum: 1
+        currency:
+          type: string
+          default: IDR
+        method:
+          type: string
+          enum: [cash, transfer_manual]
+        proof_url:
+          type: string
+          format: uri
+          description: Referensi berkas bukti bayar pada storage internal foundation.
+    RefundRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 3
+        amount:
+          type: integer
+          minimum: 1
+    PaymentStatus:
+      type: string
+      enum: [recorded, verified, rejected, refunded]
+    PaymentResponse:
+      type: object
+      required: [id, invoice_id, amount, currency, method, status, request_id]
+      properties:
+        id:
+          type: string
+        invoice_id:
+          type: string
+        amount:
+          type: integer
+        currency:
+          type: string
+        method:
+          type: string
+          enum: [cash, transfer_manual]
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        created_at:
+          type: string
+          format: date-time
+        request_id:
+          type: string
+    AttendanceStatus:
+      type: string
+      enum: [present, sick, excused, absent, late]
+    Attendance:
+      type: object
+      required: [id, student_id, date, status]
+      properties:
+        id:
+          type: string
+        student_id:
+          type: string
+        date:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/AttendanceStatus'
+    AttendanceRequest:
+      type: object
+      required: [student_id, date, status]
+      properties:
+        student_id:
+          type: string
+        date:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/AttendanceStatus'
+    AttendanceResponse:
+      type: object
+      required: [id, student_id, date, status, request_id]
+      properties:
+        id:
+          type: string
+        student_id:
+          type: string
+        date:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/AttendanceStatus'
+        request_id:
+          type: string
+    AttendanceListResponse:
+      type: object
+      required: [data, meta, request_id]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attendance'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+        request_id:
+          type: string
+    KPIResponse:
+      type: object
+      required: [attendance, overdue, admission, grade_trend, request_id]
+      properties:
+        attendance:
+          type: number
+          description: Persentase kehadiran pada periode berjalan (0-100).
+        overdue:
+          type: number
+          description: Persentase tagihan jatuh tempo belum lunas (0-100).
+        admission:
+          type: number
+          description: Rasio penerimaan PPDB pada periode berjalan (0-100).
+        grade_trend:
+          type: number
+          description: Rata-rata/tren nilai akademik dari tabel grade.
+        request_id:
+          type: string
+    WebhookEvent:
+      type: string
+      enum:
+        - student.created
+        - ppdb.decided
+        - payment.recorded
+        - attendance.recorded
+    WebhookCreateRequest:
+      type: object
+      required: [url, events]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: URL tujuan wajib HTTPS publik; host/IP privat dan loopback ditolak (anti-SSRF).
+        events:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+    WebhookSubscription:
+      type: object
+      required: [id, url, events, status, key_version, created_at]
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+        status:
+          type: string
+          enum: [active, revoked]
+        key_version:
+          type: integer
+          minimum: 1
+        rotated_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    WebhookListResponse:
+      type: object
+      required: [data, meta, request_id]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookSubscription'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+        request_id:
+          type: string
+    WebhookSubscriptionCreated:
+      type: object
+      required: [id, url, events, secret, key_version, status, request_id]
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+        secret:
+          type: string
+          description: Kunci penandatangan HMAC per-tenant; hanya ditampilkan sekali dan tidak disimpan mentah di DB.
+        key_version:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [active]
+        request_id:
+          type: string
+    WebhookDeleteResponse:
+      type: object
+      required: [id, status, request_id]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [revoked]
+        request_id:
+          type: string
+    WebhookSubscriptionRotated:
+      type: object
+      required: [id, url, events, secret, key_version, rotated_at, grace_until, request_id]
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+        secret:
+          type: string
+          description: Kunci penandatangan HMAC baru; ditampilkan sekali.
+        key_version:
+          type: integer
+          minimum: 2
+        rotated_at:
+          type: string
+          format: date-time
+        grace_until:
+          type: string
+          format: date-time
+          description: Akhir jendela transisi kunci sebelumnya (default 24 jam setelah rotasi).
+        request_id:
+          type: string

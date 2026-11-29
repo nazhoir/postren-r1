@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Input Nilai dan RPP - Postren</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-empty="Belum ada nilai untuk mapel ini. Isi nilai siswa." data-loading="Menyimpan nilai." data-error="Nilai di luar rentang. Periksa kembali.">
+  <a class="skip" href="#main">Lewati ke konten</a>
+  <div class="prototype-shell">
+    <aside class="prototype-sidebar" aria-label="Navigasi utama">
+      <div class="prototype-brand">Postren</div>
+      <nav class="prototype-nav">
+        <ul>
+        <li><a href="01-login.html">01 Login</a></li>
+        <li><a href="02-dashboard.html">02 Dashboard</a></li>
+        <li><a href="03-siswa.html">03 Siswa</a></li>
+        <li><a href="04-ppdb-form.html">04 Form PPDB</a></li>
+        <li><a href="05-seleksi.html">05 Seleksi</a></li>
+        <li><a href="06-absensi.html">06 Absensi</a></li>
+        <li><a href="07-nilai.html" class="prototype-nav-active" aria-current="page">07 Nilai</a></li>
+        <li><a href="08-tagihan.html">08 Tagihan</a></li>
+        <li><a href="09-verifikasi.html">09 Verifikasi</a></li>
+        <li><a href="10-portal-wali.html">10 Portal Wali</a></li>
+        <li><a href="11-surat.html">11 Surat</a></li>
+        <li><a href="12-kpi.html">12 KPI</a></li>
+        </ul>
+      </nav>
+    </aside>
+    <div class="prototype-content">
+      <header class="prototype-topbar">
+        <button type="button" id="menuButton" class="button secondary prototype-menu" aria-expanded="false" aria-controls="mobileMenu">Menu</button>
+        <span class="brand text-sm">Postren</span>
+        <button type="button" id="themeToggle" class="button secondary prototype-theme" aria-label="Aktifkan mode gelap">Mode gelap</button>
+      </header>
+      <main id="main" class="prototype-main">
+<h1>Input Nilai dan RPP</h1>
+      <p class="lead">Guru menginput nilai per mapel dan dapat melampirkan RPP. RPP tidak wajib tersedia offline.</p>
+      <section class="panel">
+<div class="field"><label for="mapel">Mata pelajaran</label><select id="mapel"><option>Matematika</option><option>Bahasa Indonesia</option><option>IPA</option></select></div>
+<div class="table-scroll">
+<table><thead><tr><th>Nama</th><th>Nilai</th><th>Keterangan</th></tr></thead><tbody>
+<tr><td data-label="Nama">Alya Rahma</td><td data-label="Nilai"><input type="text" inputmode="numeric" aria-label="Nilai" value="82"></td><td data-label="Keterangan"><input type="text" aria-label="Keterangan" value="Tuntas"></td></tr>
+</tbody></table>
+</div>
+<div class="field"><label for="rpp">Lampiran RPP</label><input id="rpp" type="file"></div>
+<button type="button" class="button" data-confirm-action="Nilai disimpan.">Simpan nilai</button>
+      </section>
+      <div id="feedback" class="feedback" hidden></div>
+      <section class="states" aria-label="Contoh state antarmuka">
+        <h2>Contoh state</h2>
+        <div class="state-buttons">
+          <button type="button" class="button secondary" data-state="empty">Empty</button>
+          <button type="button" class="button secondary" data-state="loading">Loading</button>
+          <button type="button" class="button secondary" data-state="error">Error</button>
+        </div>
+        <div id="stateBox" class="state-box" hidden></div>
+      </section>
+      <footer>
+        <p class="footnote">Prototype web responsif. Angka bersumber dari seed R1 (PL-038).</p>
+      </footer>
+      </main>
+    </div>
+  </div>
+  <div id="mobileMenu" class="prototype-sheet" role="dialog" aria-label="Navigasi seluler" hidden>
+    <div class="prototype-sheet-head">
+      <span class="brand text-sm">Postren</span>
+      <button type="button" id="closeMenu" class="button secondary">Tutup</button>
+    </div>
+    <nav class="prototype-sheet-nav" aria-label="Navigasi seluler">
+      <ul>
+        <li><a href="01-login.html">01 Login</a></li>
+        <li><a href="02-dashboard.html">02 Dashboard</a></li>
+        <li><a href="03-siswa.html">03 Siswa</a></li>
+        <li><a href="04-ppdb-form.html">04 Form PPDB</a></li>
+        <li><a href="05-seleksi.html">05 Seleksi</a></li>
+        <li><a href="06-absensi.html">06 Absensi</a></li>
+        <li><a href="07-nilai.html" class="prototype-nav-active" aria-current="page">07 Nilai</a></li>
+        <li><a href="08-tagihan.html">08 Tagihan</a></li>
+        <li><a href="09-verifikasi.html">09 Verifikasi</a></li>
+        <li><a href="10-portal-wali.html">10 Portal Wali</a></li>
+        <li><a href="11-surat.html">11 Surat</a></li>
+        <li><a href="12-kpi.html">12 KPI</a></li>
+      </ul>
+    </nav>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

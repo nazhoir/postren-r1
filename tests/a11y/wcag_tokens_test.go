@@ -1,0 +1,350 @@
+package a11y
+
+import (
+	"bytes"
+	"context"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"postren/apps/web/pages"
+)
+
+type oklchColor struct {
+	L     float64
+	C     float64
+	H     float64
+	Alpha float64
+}
+
+type srgbColor struct {
+	R, G, B float64
+}
+
+func parseOKLCH(t *testing.T, raw string) oklchColor {
+	t.Helper()
+	raw = strings.TrimSpace(raw)
+	if !strings.HasPrefix(raw, "oklch(") || !strings.HasSuffix(raw, ")") {
+		t.Fatalf("invalid oklch value: %q", raw)
+	}
+	inner := strings.TrimSpace(raw[len("oklch(") : len(raw)-1])
+	alpha := 1.0
+	if parts := strings.Split(inner, "/"); len(parts) == 2 {
+		inner = strings.TrimSpace(parts[0])
+		aStr := strings.TrimSpace(parts[1])
+		if strings.HasSuffix(aStr, "%") {
+			v, err := strconv.ParseFloat(strings.TrimSuffix(aStr, "%"), 64)
+			if err != nil {
+				t.Fatalf("invalid alpha percentage %q in %q: %v", aStr, raw, err)
+			}
+			alpha = v / 100.0
+		} else {
+			v, err := strconv.ParseFloat(aStr, 64)
+			if err != nil {
+				t.Fatalf("invalid alpha %q in %q: %v", aStr, raw, err)
+			}
+			alpha = v
+		}
+	}
+	fields := strings.Fields(inner)
+	if len(fields) != 3 {
+		t.Fatalf("expected 3 oklch channels in %q, got %d", raw, len(fields))
+	}
+	parseCh := func(s string) float64 {
+		if strings.HasSuffix(s, "%") {
+			v, err := strconv.ParseFloat(strings.TrimSuffix(s, "%"), 64)
+			if err != nil {
+				t.Fatalf("invalid channel %q in %q: %v", s, raw, err)
+			}
+			return v / 100.0
+		}
+		v, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			t.Fatalf("invalid channel %q in %q: %v", s, raw, err)
+		}
+		return v
+	}
+	return oklchColor{
+		L:     parseCh(fields[0]),
+		C:     parseCh(fields[1]),
+		H:     parseCh(fields[2]),
+		Alpha: alpha,
+	}
+}
+
+func clamp01(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+func linearToSRGB(c float64) float64 {
+	c = clamp01(c)
+	if c <= 0.0031308 {
+		return 12.92 * c
+	}
+	return 1.055*math.Pow(c, 1.0/2.4) - 0.055
+}
+
+func srgbToLinear(c float64) float64 {
+	c = clamp01(c)
+	if c <= 0.04045 {
+		return c / 12.92
+	}
+	return math.Pow((c+0.055)/1.055, 2.4)
+}
+
+func oklchToSRGB(c oklchColor) srgbColor {
+	hRad := c.H * math.Pi / 180.0
+	a := c.C * math.Cos(hRad)
+	b := c.C * math.Sin(hRad)
+
+	l_ := c.L + 0.3963377774*a + 0.2158037573*b
+	m_ := c.L - 0.1055613458*a - 0.0638541728*b
+	s_ := c.L - 0.0894841775*a - 1.2914855480*b
+
+	l := l_ * l_ * l_
+	m := m_ * m_ * m_
+	s := s_ * s_ * s_
+
+	rLin := +4.0767416621*l - 3.3077115913*m + 0.2309699292*s
+	gLin := -1.2684380046*l + 2.6097574011*m - 0.3413193965*s
+	bLin := -0.0041960863*l - 0.7034186147*m + 1.7076147010*s
+
+	return srgbColor{
+		R: linearToSRGB(rLin),
+		G: linearToSRGB(gLin),
+		B: linearToSRGB(bLin),
+	}
+}
+
+func compositeOver(fg oklchColor, bg srgbColor) srgbColor {
+	fgRGB := oklchToSRGB(fg)
+	a := clamp01(fg.Alpha)
+	return srgbColor{
+		R: a*fgRGB.R + (1-a)*bg.R,
+		G: a*fgRGB.G + (1-a)*bg.G,
+		B: a*fgRGB.B + (1-a)*bg.B,
+	}
+}
+
+func relativeLuminance(c srgbColor) float64 {
+	return 0.2126*srgbToLinear(c.R) + 0.7152*srgbToLinear(c.G) + 0.0722*srgbToLinear(c.B)
+}
+
+func contrastRatio(fg, bg oklchColor) float64 {
+	bgRGB := oklchToSRGB(bg)
+	fgRGB := compositeOver(fg, bgRGB)
+	l1 := relativeLuminance(fgRGB)
+	l2 := relativeLuminance(bgRGB)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
+
+func parseCSSBlockTokens(t *testing.T, css, selector string) map[string]string {
+	t.Helper()
+	re := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(selector) + `\s*\{(.*?)\}`)
+	m := re.FindStringSubmatch(css)
+	if len(m) < 2 {
+		t.Fatalf("selector %q not found in globals.css", selector)
+	}
+	tokens := map[string]string{}
+	declRe := regexp.MustCompile(`(--[a-z0-9-]+)\s*:\s*([^;]+);`)
+	for _, match := range declRe.FindAllStringSubmatch(m[1], -1) {
+		tokens[strings.TrimSpace(match[1])] = strings.TrimSpace(match[2])
+	}
+	return tokens
+}
+
+func TestWCAGTokenContrastInvariants(t *testing.T) {
+	cssPath := filepath.Join("..", "..", "packages", "ui", "styles", "globals.css")
+	raw, err := os.ReadFile(cssPath)
+	if err != nil {
+		t.Fatalf("read globals.css: %v", err)
+	}
+	css := string(raw)
+
+	if strings.Contains(css, "outline-ring/50") {
+		t.Errorf("globals.css must not fade focus outlines with outline-ring/50")
+	}
+	if !strings.Contains(css, "outline-ring;") {
+		t.Errorf("globals.css must apply 100%% opacity outline-ring in @layer base")
+	}
+
+	light := parseCSSBlockTokens(t, css, ":root")
+	dark := parseCSSBlockTokens(t, css, ".dark")
+
+	mustToken := func(m map[string]string, name string) oklchColor {
+		t.Helper()
+		val, ok := m[name]
+		if !ok {
+			t.Fatalf("missing token %s", name)
+		}
+		return parseOKLCH(t, val)
+	}
+
+	destructiveBtnText := parseOKLCH(t, "oklch(0.985 0 0)")
+
+	checks := []struct {
+		name     string
+		fg       oklchColor
+		bg       oklchColor
+		minRatio float64
+	}{
+		{"light foreground on background", mustToken(light, "--foreground"), mustToken(light, "--background"), 4.5},
+		{"light card-foreground on card", mustToken(light, "--card-foreground"), mustToken(light, "--card"), 4.5},
+		{"light primary-foreground on primary", mustToken(light, "--primary-foreground"), mustToken(light, "--primary"), 4.5},
+		{"light muted-foreground on card", mustToken(light, "--muted-foreground"), mustToken(light, "--card"), 4.5},
+		{"light muted-foreground on muted", mustToken(light, "--muted-foreground"), mustToken(light, "--muted"), 4.5},
+		{"light ring on background (SC 1.4.11)", mustToken(light, "--ring"), mustToken(light, "--background"), 3.0},
+		{"light sidebar-ring on sidebar (SC 1.4.11)", mustToken(light, "--sidebar-ring"), mustToken(light, "--sidebar"), 3.0},
+		{"light input border on card (SC 1.4.11)", mustToken(light, "--input"), mustToken(light, "--card"), 3.0},
+		{"light destructive text on card", mustToken(light, "--destructive"), mustToken(light, "--card"), 4.5},
+		{"solid destructive button text on light destructive", destructiveBtnText, mustToken(light, "--destructive"), 4.5},
+
+		{"dark foreground on background", mustToken(dark, "--foreground"), mustToken(dark, "--background"), 4.5},
+		{"dark card-foreground on card", mustToken(dark, "--card-foreground"), mustToken(dark, "--card"), 4.5},
+		{"dark primary-foreground on primary", mustToken(dark, "--primary-foreground"), mustToken(dark, "--primary"), 4.5},
+		{"dark muted-foreground on card", mustToken(dark, "--muted-foreground"), mustToken(dark, "--card"), 4.5},
+		{"dark ring on card (SC 1.4.11)", mustToken(dark, "--ring"), mustToken(dark, "--card"), 3.0},
+		{"dark sidebar-ring on sidebar (SC 1.4.11)", mustToken(dark, "--sidebar-ring"), mustToken(dark, "--sidebar"), 3.0},
+		{"dark input border on card (SC 1.4.11)", mustToken(dark, "--input"), mustToken(dark, "--card"), 3.0},
+		{"dark destructive text on card", mustToken(dark, "--destructive"), mustToken(dark, "--card"), 4.5},
+	}
+
+	for _, tc := range checks {
+		t.Run(tc.name, func(t *testing.T) {
+			ratio := contrastRatio(tc.fg, tc.bg)
+			if ratio < tc.minRatio {
+				t.Errorf("%s: contrast %.2f:1 is below WCAG 2.1 AA minimum %.1f:1", tc.name, ratio, tc.minRatio)
+			}
+		})
+	}
+}
+
+func TestLiveUIComponentAccessibilityAndAssets(t *testing.T) {
+	t.Run("self-hosted HTMX v2 in base layout", func(t *testing.T) {
+		baseBytes, err := os.ReadFile(filepath.Join("..", "..", "apps", "web", "layouts", "base.templ"))
+		if err != nil {
+			t.Fatalf("read base.templ: %v", err)
+		}
+		baseSrc := string(baseBytes)
+		if strings.Contains(baseSrc, "cdn.jsdelivr.net") || strings.Contains(baseSrc, "htmx.org@4") {
+			t.Errorf("base.templ must not load HTMX from external beta CDN")
+		}
+		if !strings.Contains(baseSrc, `src="/assets/js/htmx.min.js"`) {
+			t.Errorf("base.templ must reference local /assets/js/htmx.min.js")
+		}
+
+		htmxPath := filepath.Join("..", "..", "apps", "web", "assets", "js", "htmx.min.js")
+		info, err := os.Stat(htmxPath)
+		if err != nil {
+			t.Fatalf("self-hosted htmx.min.js missing: %v", err)
+		}
+		if info.Size() < 10_000 {
+			t.Errorf("htmx.min.js unexpectedly small (%d bytes)", info.Size())
+		}
+		htmxContent, err := os.ReadFile(htmxPath)
+		if err != nil {
+			t.Fatalf("read htmx.min.js: %v", err)
+		}
+		if !strings.Contains(string(htmxContent), "htmx") {
+			t.Errorf("htmx.min.js does not appear to contain HTMX script")
+		}
+	})
+
+	t.Run("sidebar trigger Indonesian label and 44px touch target", func(t *testing.T) {
+		sidebarBytes, err := os.ReadFile(filepath.Join("..", "..", "packages", "ui", "components", "sidebar", "sidebar.templ"))
+		if err != nil {
+			t.Fatalf("read sidebar.templ: %v", err)
+		}
+		sidebarSrc := string(sidebarBytes)
+		if strings.Contains(sidebarSrc, "Toggle Sidebar") {
+			t.Errorf("sidebar.templ must not contain English 'Toggle Sidebar'")
+		}
+		if !strings.Contains(sidebarSrc, ">Menu<") {
+			t.Errorf("sidebar.templ Trigger must render visible Indonesian 'Menu' label")
+		}
+		if !strings.Contains(sidebarSrc, `aria-label":                 "Menu navigasi"`) && !strings.Contains(sidebarSrc, `"Menu navigasi"`) {
+			t.Errorf("sidebar.templ Trigger must include aria-label 'Menu navigasi'")
+		}
+		if !strings.Contains(sidebarSrc, "min-h-11") || !strings.Contains(sidebarSrc, "min-w-11") {
+			t.Errorf("sidebar.templ Trigger must enforce min-h-11 min-w-11 (>= 44x44px)")
+		}
+	})
+
+	t.Run("button focus ring and solid destructive contrast", func(t *testing.T) {
+		btnBytes, err := os.ReadFile(filepath.Join("..", "..", "packages", "ui", "components", "button", "button.templ"))
+		if err != nil {
+			t.Fatalf("read button.templ: %v", err)
+		}
+		btnSrc := string(btnBytes)
+		if strings.Contains(btnSrc, "ring-ring/30") {
+			t.Errorf("button.templ must not fade focus ring with ring-ring/30")
+		}
+		if strings.Contains(btnSrc, "bg-destructive/10") {
+			t.Errorf("button.templ must not use low-contrast bg-destructive/10")
+		}
+		if !strings.Contains(btnSrc, "focus-visible:ring-ring") {
+			t.Errorf("button.templ must use full-opacity focus-visible:ring-ring")
+		}
+		if !strings.Contains(btnSrc, "bg-destructive text-[oklch(0.985_0_0)]") {
+			t.Errorf("button.templ VariantDestructive must use solid bg-destructive with oklch(0.985 0 0) text")
+		}
+	})
+
+	t.Run("dashboard renders consistent pilot institutions without broken showcase link", func(t *testing.T) {
+		dashSrcBytes, err := os.ReadFile(filepath.Join("..", "..", "apps", "web", "pages", "dashboard.templ"))
+		if err != nil {
+			t.Fatalf("read dashboard.templ: %v", err)
+		}
+		if strings.Contains(string(dashSrcBytes), `Href: "/"`) {
+			t.Errorf("dashboard.templ must not link to orphan showcase route '/'")
+		}
+
+		var buf bytes.Buffer
+		if err := pages.Dashboard().Render(context.Background(), &buf); err != nil {
+			t.Fatalf("render Dashboard: %v", err)
+		}
+		html := buf.String()
+		for _, want := range []string{
+			`<html lang="id">`,
+			`/assets/js/htmx.min.js`,
+			`aria-label="Menu navigasi"`,
+			`>Menu<`,
+			`Lembaga aktif: 2`,
+			`Siswa unik: 20`,
+			`Postren Elementary`,
+			`Postren Middle School`,
+		} {
+			if !strings.Contains(html, want) {
+				t.Errorf("rendered dashboard missing %q", want)
+			}
+		}
+		for _, forbid := range []string{
+			`cdn.jsdelivr.net`,
+			`Toggle Sidebar`,
+			`Belum ada lembaga`,
+		} {
+			if strings.Contains(html, forbid) {
+				t.Errorf("rendered dashboard must not contain %q", forbid)
+			}
+		}
+		// Verify the dashboard main content / breadcrumb has no link to orphan "/".
+		if mainIdx := strings.Index(html, `<main`); mainIdx >= 0 {
+			if strings.Contains(html[mainIdx:], `href="/"`) {
+				t.Errorf("dashboard main/breadcrumb must not contain href=\"/\"")
+			}
+		}
+	})
+}
