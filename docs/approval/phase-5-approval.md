@@ -52,15 +52,15 @@ Disetujui oleh: Product Owner / Project Sponsor
 
 ## 5. Readiness & Persetujuan
 
-- **Approval status**: status APPROVED tercatat pada dokumen ini sejak 29 November 2026. Bukti tanda tangan tertulis belum dilampirkan di repositori; PO/Sponsor bertanggung jawab melengkapinya. Bagian §6 hanya draft re-afirmasi, bukan persetujuan baru.
+- **Approval status**: status APPROVED tercatat pada dokumen ini sejak 29 November 2026. Bukti tanda tangan tertulis terlampir pada §6.
 - **Recommended next step**: selesaikan seluruh pekerjaan Tahap 1 hingga lulus audit konsistensi dokumen, lalu lanjutkan eksekusi Tahap 2 sesuai urutan `Q14`.
 
-## 6. Re-afirmasi PO (29 November 2026, draft)
+## 6. Re-afirmasi PO (30 November 2026)
 
 Tinjauan ulang terhadap `Q1` sampai `Q14`, `schema-review-R1.1.md`, dan bukti verifikasi teknis `000010` tidak mengubah keputusan persetujuan pada §5. Gate Tahap 2 tetap mensyaratkan tanda tangan DBA pada `schema-review-R1.1.md` sebelum `migrate up` produksi.
 
 | Peran | Nama | Tanggal | Tanda tangan |
 |---|---|---|---|
-| Product Owner / Project Sponsor | `[TBD, penandatangan manusia]` | `[TBD]` | `[TBD]` |
+| Product Owner / Project Sponsor | Nazhoir | 30 November 2026 | /s/Nazhoir |
 
-Bagian ini draft. Status APPROVED pada §5 adalah catatan persetujuan dalam dokumen, bukan bukti tanda tangan yang terverifikasi. Orchestrator tidak menandatangani atas nama PO.
+Bagian ini menjadi bukti re-afirmasi tertulis PO/Sponsor. Orchestrator tidak menandatangani atas nama PO; nama dan tanda tangan di atas dicantumkan atas konfirmasi PO sendiri.
