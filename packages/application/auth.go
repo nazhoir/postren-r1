@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +19,10 @@ import (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid credentials")
-	ErrAccountLocked      = errors.New("account locked")
+	ErrInvalidCredentials     = errors.New("invalid credentials")
+	ErrAccountLocked          = errors.New("account locked")
+	ErrPasswordChangeRequired = errors.New("password change required")
+	ErrPasswordTooShort       = errors.New("password must be at least 12 characters")
 )
 
 const (
@@ -91,12 +94,41 @@ func (s *AuthService) Login(ctx context.Context, niy, password string) (string, 
 		}
 		return "", ErrInvalidCredentials
 	}
+	if account.MustChangePassword {
+		return "", ErrPasswordChangeRequired
+	}
 
 	account.ClearLockout()
 	if err := s.accounts.Save(ctx, account); err != nil {
 		return "", err
 	}
 	return s.sessions.Create(ctx, account.UserID)
+}
+
+// ChangePassword replaces the temporary password and lifts the forced-change
+// flag. A CredentialSaver persists those fields; a plain AccountStore only
+// persists lockout state.
+func (s *AuthService) ChangePassword(ctx context.Context, niy, currentPassword, newPassword string) error {
+	if len(newPassword) < 12 {
+		return ErrPasswordTooShort
+	}
+	account, err := s.accounts.FindByNIY(ctx, niy)
+	if errors.Is(err, domain.ErrNotFound) {
+		return ErrInvalidCredentials
+	}
+	if err != nil {
+		return err
+	}
+	if !VerifyPassword(account.PasswordHash, currentPassword) {
+		return ErrInvalidCredentials
+	}
+	hash, err := HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	account.PasswordHash = hash
+	account.MustChangePassword = false
+	return saveCredential(ctx, s.accounts, account)
 }
 
 func (s *AuthService) recordFailure(ctx context.Context, account *domain.LoginAccount, now time.Time) error {
@@ -138,6 +170,9 @@ func VerifyPassword(encoded, password string) bool {
 	salt, err4 := base64.RawStdEncoding.DecodeString(parts[4])
 	want, err5 := base64.RawStdEncoding.DecodeString(parts[5])
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || timeCost < 1 || memory < 8 || threads < 1 {
+		return false
+	}
+	if len(want) > math.MaxUint32 {
 		return false
 	}
 	got := argon2.IDKey([]byte(password), salt, uint32(timeCost), uint32(memory), uint8(threads), uint32(len(want)))

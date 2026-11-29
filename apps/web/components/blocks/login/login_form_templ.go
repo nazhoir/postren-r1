@@ -394,7 +394,7 @@ func LoginForm(errs FieldErrors) templ.Component {
 								}()
 							}
 							ctx = templ.InitializeContext(ctx)
-							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "Belum punya akun? Hubungi admin lembaga.")
+							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "Belum punya akun? <a href=\"/claim\" class=\"underline underline-offset-4\">Klaim akun baru</a>.")
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}

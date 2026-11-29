@@ -70,7 +70,7 @@ func (v *TurnstileVerifier) Verify(ctx context.Context, token, remoteIP string) 
 	if err != nil {
 		return fmt.Errorf("captcha request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("captcha status %d", resp.StatusCode)
 	}

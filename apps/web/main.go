@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -20,6 +22,7 @@ import (
 
 	"postren/apps/web/assets"
 	"postren/apps/web/components/blocks/login"
+	sidebarblock "postren/apps/web/components/blocks/sidebar"
 	"postren/apps/web/pages"
 	"postren/packages/adapter/api"
 	"postren/packages/adapter/captcha"
@@ -33,6 +36,7 @@ import (
 	"postren/packages/infrastructure/persistence/postgres"
 	"postren/packages/infrastructure/security"
 	"postren/packages/observability"
+	"postren/packages/ui/components/icon"
 )
 
 type poolReadiness struct {
@@ -172,19 +176,28 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 		postgres.NewPPDBRepository(pool), userService, consentService,
 		turnstile, auditService, time.Now,
 	)
+	credentialRepo := postgres.NewCredentialRepository(pool)
+	sessionRepo := postgres.NewSessionRepository(pool)
+	authService := application.NewAuthService(credentialRepo, sessionRepo, notifier, time.Now)
+	claimService := application.NewClaimService(
+		credentialRepo,
+		postgres.NewVerificationRepository(pool),
+		postgres.NewClaimUserRepository(pool),
+		protector, turnstile, auditService, time.Now,
+	)
+	familyService := application.NewFamilyService(postgres.NewFamilyRepository(pool), auditService, time.Now)
 	return &api.Deps{
 		Readiness:     poolReadiness{pool: pool},
 		Idempotency:   postgres.NewIdempotencyRepository(pool, postgres.DefaultIdempotencyTTL),
 		Organizations: orgService,
 		Users:         userService,
-		Auth: application.NewAuthService(
-			postgres.NewAccountRepository(pool),
-			postgres.NewSessionRepository(pool), notifier, time.Now,
-		),
-		Tokens:   application.NewTokenService(postgres.NewTokenRepository(pool), time.Now),
-		Sessions: postgres.NewSessionRepository(pool),
-		Payments: application.NewPaymentService(postgres.NewPaymentRepository(pool), auditService),
-		Invoices: application.NewInvoiceService(postgres.NewInvoiceRepository(pool)),
+		Auth:          authService,
+		Claim:         claimService,
+		Family:        familyService,
+		Tokens:        application.NewTokenService(postgres.NewTokenRepository(pool), time.Now),
+		Sessions:      sessionRepo,
+		Payments:      application.NewPaymentService(postgres.NewPaymentRepository(pool), auditService),
+		Invoices:      application.NewInvoiceService(postgres.NewInvoiceRepository(pool)),
 		Attendance: application.NewAttendanceService(
 			postgres.NewAttendanceRepository(pool), auditService, time.Now,
 		),
@@ -225,8 +238,166 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	app.Get("/login", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		return renderTempl(c, pages.Login())
 	})
+	consentNote := "Persetujuan opsional dapat dicabut kapan saja melalui menu Privasi."
+	app.Get("/claim", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
+		return renderTempl(c, pages.Claim(pages.ClaimData{SiteKey: cfg.TurnstileSiteKey, ConsentNote: consentNote}))
+	})
+	app.Post("/claim", ratelimit.Login(), func(c fiber.Ctx) error {
+		data := pages.ClaimData{SiteKey: cfg.TurnstileSiteKey, ConsentNote: consentNote}
+		if d == nil || d.Claim == nil {
+			data.ErrorMessage = "Layanan klaim belum tersedia."
+			return renderTempl(c, pages.Claim(data))
+		}
+		tctx, err := tenantContext(c, d)
+		if err != nil {
+			data.ErrorMessage = "Klaim tidak dapat diproses sekarang."
+			return renderTempl(c, pages.Claim(data))
+		}
+		err = d.Claim.Claim(tctx,
+			c.FormValue("code"), c.FormValue("nik"), c.FormValue("birth_date"),
+			c.FormValue("cf-turnstile-response"))
+		if err != nil {
+			data.ErrorMessage = "Klaim tidak dapat diproses. Periksa kode aktivasi, NIK, dan tanggal lahir."
+			return renderTempl(c, pages.Claim(data))
+		}
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+	})
+	app.Get("/change-password", func(c fiber.Ctx) error {
+		return renderTempl(c, pages.ChangePassword(c.Query("niy"), nil))
+	})
+	app.Post("/change-password", ratelimit.Login(), func(c fiber.Ctx) error {
+		niy := c.FormValue("niy")
+		current := c.FormValue("current_password")
+		next := c.FormValue("new_password")
+		errs := login.FieldErrors{}
+		if next != c.FormValue("confirm_password") {
+			errs["confirm_password"] = "Password baru dan konfirmasi tidak sama."
+		}
+		if len(next) < 12 {
+			errs["new_password"] = "Password baru minimal 12 karakter."
+		}
+		renderErrors := func() error { return renderTempl(c, pages.ChangePassword(niy, errs)) }
+		if len(errs) > 0 {
+			return renderErrors()
+		}
+		if d == nil || d.Auth == nil {
+			errs["form"] = "Layanan autentikasi belum tersedia."
+			return renderErrors()
+		}
+		tctx, err := tenantContext(c, d)
+		if err != nil {
+			errs["form"] = "Permintaan tidak dapat diproses."
+			return renderErrors()
+		}
+		if err := d.Auth.ChangePassword(tctx, niy, current, next); err != nil {
+			errs["form"] = "Password sementara tidak cocok atau password baru ditolak."
+			return renderErrors()
+		}
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+	})
 	app.Get("/dashboard", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
-		return renderTempl(c, pages.Dashboard())
+		data := pages.DashboardData{}
+		if d == nil || d.Organizations == nil || d.Users == nil {
+			data.ErrorMessage = "Ringkasan yayasan belum tersedia."
+			return renderTempl(c, pages.Dashboard(data))
+		}
+		tctx, err := tenantContext(c, d)
+		if err != nil {
+			data.ErrorMessage = "Ringkasan yayasan belum tersedia."
+			return renderTempl(c, pages.Dashboard(data))
+		}
+		institutions, err := d.Organizations.ListInstitutions(tctx)
+		data.Teams = contextTeams(institutions)
+		if err != nil {
+			data.ErrorMessage = "Daftar lembaga gagal dimuat."
+		} else {
+			for _, institution := range institutions {
+				if institution.DeletedAt != nil {
+					continue
+				}
+				data.ActiveInstitutions++
+				data.Institutions = append(data.Institutions, pages.DashboardInstitution{
+					Name: institution.Name, EducationLevel: institution.EducationLevel, Active: true,
+				})
+			}
+		}
+		users, err := d.Users.List(tctx)
+		if err != nil {
+			data.ErrorMessage = "Jumlah orang terdata gagal dimuat."
+		} else {
+			data.TotalStudents = len(users)
+		}
+		return renderTempl(c, pages.Dashboard(data))
+	})
+	app.Get("/siswa", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
+		data := pages.SiswaData{}
+		if d == nil || d.Users == nil || d.Organizations == nil {
+			data.ErrorMessage = "Daftar siswa belum tersedia."
+			return renderTempl(c, pages.Siswa(data))
+		}
+		tctx, err := tenantContext(c, d)
+		if err != nil {
+			data.ErrorMessage = "Daftar siswa belum tersedia."
+			return renderTempl(c, pages.Siswa(data))
+		}
+		users, err := d.Users.List(tctx)
+		if err != nil {
+			data.ErrorMessage = "Daftar siswa gagal dimuat."
+		} else {
+			names := make(map[string]string, len(users))
+			for _, user := range users {
+				names[user.ID] = user.Name
+				data.Students = append(data.Students, pages.SiswaStudent{
+					ID: user.ID, Name: user.Name, InstitutionID: "",
+				})
+			}
+			if token := c.Cookies("session_id"); token != "" && d.Sessions != nil && d.Family != nil {
+				if guardianID, getErr := d.Sessions.Get(tctx, token); getErr == nil {
+					links, linkErr := d.Family.ListChildren(tctx, guardianID)
+					if linkErr != nil {
+						data.ErrorMessage = "Relasi wali gagal dimuat."
+					}
+					for _, link := range links {
+						data.Guardians = append(data.Guardians, pages.SiswaGuardian{
+							StudentID: link.StudentUserID, Name: names[link.StudentUserID], Relation: link.Relationship,
+						})
+					}
+				}
+			}
+		}
+		institutions, err := d.Organizations.ListInstitutions(tctx)
+		data.Teams = contextTeams(institutions)
+		if err != nil {
+			data.ErrorMessage = "Daftar lembaga gagal dimuat."
+		} else {
+			for _, institution := range institutions {
+				if institution.DeletedAt != nil {
+					continue
+				}
+				data.Institutions = append(data.Institutions, pages.SiswaInstitution{
+					ID: institution.ID, Name: institution.Name, EducationLevel: institution.EducationLevel,
+				})
+			}
+		}
+		return renderTempl(c, pages.Siswa(data))
+	})
+	app.Post("/app/tenant-switch", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		if d == nil || d.Organizations == nil {
+			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "tenant service is not configured")
+		}
+		tctx, err := tenantContext(c, d)
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+		}
+		subdomain := strings.TrimSpace(c.FormValue("foundation"))
+		if subdomain == "" {
+			return observability.WriteError(c, fiber.StatusBadRequest, "INVALID_REQUEST", "foundation is required")
+		}
+		if _, err := d.Organizations.ResolveFoundation(tctx, subdomain); err != nil {
+			return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+		}
+		c.Cookie(&fiber.Cookie{Name: "active_foundation", Value: subdomain, Path: "/", HTTPOnly: true, Secure: secureCookies, SameSite: "Strict"})
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/dashboard")
 	})
 	app.Post("/login", ratelimit.Login(), func(c fiber.Ctx) error {
 		niy := c.FormValue("niy")
@@ -235,7 +406,25 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if len(fieldErrors) > 0 {
 			return renderTempl(c, login.LoginForm(fieldErrors))
 		}
-		return renderTempl(c, pages.LoginFeedback("Form diterima. Autentikasi belum tersedia dalam prototype ini."))
+		generic := "Masuk gagal. Periksa NIY dan password, lalu coba lagi."
+		if d == nil || d.Auth == nil || d.Sessions == nil {
+			return renderTempl(c, pages.LoginFeedback("Layanan autentikasi belum tersedia."))
+		}
+		tctx, err := tenantContext(c, d)
+		if err != nil {
+			return renderTempl(c, pages.LoginFeedback(generic))
+		}
+		token, err := d.Auth.Login(tctx, niy, password)
+		switch {
+		case errors.Is(err, application.ErrPasswordChangeRequired):
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/change-password?niy=" + url.QueryEscape(niy))
+		case errors.Is(err, application.ErrInvalidCredentials), errors.Is(err, application.ErrAccountLocked):
+			return renderTempl(c, pages.LoginFeedback(generic))
+		case err != nil:
+			return renderTempl(c, pages.LoginFeedback(generic))
+		}
+		c.Cookie(webauth.NewSessionCookie(token, secureCookies))
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/dashboard")
 	})
 
 	// Q8: Browser-session API token issuance lives outside /api/v1 behind
@@ -282,6 +471,44 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 func renderTempl(c fiber.Ctx, component templ.Component) error {
 	c.Set(fiber.HeaderContentType, "text/html; charset=utf-8")
 	return component.Render(c.Context(), c.Response().BodyWriter())
+}
+
+// tenantContext resolves the request host to a foundation id. The id lives in
+// context only, never in a request body, so repositories can enforce RLS.
+func tenantContext(c fiber.Ctx, d *api.Deps) (context.Context, error) {
+	if d == nil || d.Organizations == nil {
+		return nil, fmt.Errorf("organization service is not configured")
+	}
+	subdomain, err := tenant.FromHost(c.Hostname())
+	if err != nil {
+		return nil, err
+	}
+	foundation, err := d.Organizations.ResolveFoundation(c.Context(), subdomain)
+	if err != nil {
+		return nil, err
+	}
+	return domain.WithTenant(c.Context(), foundation.ID), nil
+}
+
+// contextTeams turns real institutions into switcher options. The product name
+// is used only when the foundation has no institution yet.
+func contextTeams(institutions []domain.Institution) []sidebarblock.Team {
+	teams := make([]sidebarblock.Team, 0, len(institutions)+1)
+	for _, institution := range institutions {
+		if institution.DeletedAt != nil {
+			continue
+		}
+		teams = append(teams, sidebarblock.Team{
+			Name: institution.Name, Logo: icon.Logo, RoleLabel: institution.EducationLevel,
+		})
+	}
+	if len(teams) == 0 {
+		teams = append(teams, sidebarblock.Team{
+			Name: "Postren", Logo: icon.Logo, RoleLabel: "Belum ada lembaga",
+		})
+	}
+	teams[0].Active = true
+	return teams
 }
 
 // listen binds the port. An explicit PORT binds exactly (the templ proxy in

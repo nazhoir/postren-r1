@@ -6,64 +6,27 @@ import (
 	sidebarblock "postren/apps/web/components/blocks/sidebar"
 	"postren/apps/web/layouts"
 	"postren/packages/domain"
+	"postren/packages/ui/components/alert"
 	"postren/packages/ui/components/badge"
 	"postren/packages/ui/components/breadcrumb"
 	"postren/packages/ui/components/card"
 	"postren/packages/ui/components/icon"
 	"postren/packages/ui/components/separator"
 	"postren/packages/ui/components/sidebar"
+	"postren/packages/ui/components/spinner"
 	"postren/packages/ui/components/table"
 )
 
-type dashboardInstitution struct {
-	Name           string
-	EducationLevel string
-	Active         bool
-	StudentCount   int
-}
-
-func defaultPilotInstitutions() []dashboardInstitution {
-	return []dashboardInstitution{
-		{
-			Name:           "Postren Elementary",
-			EducationLevel: "SD",
-			Active:         true,
-			StudentCount:   12,
-		},
-		{
-			Name:           "Postren Middle School",
-			EducationLevel: "SMP",
-			Active:         true,
-			StudentCount:   8,
-		},
+templ Dashboard(props ...DashboardData) {
+	{{ var data DashboardData }}
+	if len(props) > 0 {
+		{{ data = props[0] }}
 	}
-}
-
-func countActiveInstitutions(items []dashboardInstitution) int {
-	count := 0
-	for _, item := range items {
-		if item.Active {
-			count++
-		}
-	}
-	return count
-}
-
-func countTotalStudents(items []dashboardInstitution) int {
-	total := 0
-	for _, item := range items {
-		total += item.StudentCount
-	}
-	return total
-}
-
-templ Dashboard() {
-	{{ institutions := defaultPilotInstitutions() }}
 	@layouts.Base("Dashboard Admin Yayasan - Postren") {
 		@sidebar.Provider() {
-			@sidebarblock.AppSidebar(domain.RoleStaff)
-			@sidebar.Inset(sidebar.InsetProps{ID: "main"}) {
-				<header class="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+			@sidebarblock.AppSidebarWithTeams(domain.RoleStaff, data.Teams)
+			<div class="flex min-w-0 flex-1 flex-col">
+				<header class="flex h-16 shrink-0 items-center gap-2 border-b border-border">
 					<div class="flex items-center gap-2 px-4">
 						@sidebar.Trigger(sidebar.TriggerProps{Class: "-ml-1"})
 						@separator.Separator(separator.Props{
@@ -87,60 +50,79 @@ templ Dashboard() {
 						}
 					</div>
 				</header>
-				<div class="flex flex-1 flex-col gap-4 p-4 pt-0">
-					<h1 class="text-2xl font-semibold">Dashboard Admin Yayasan</h1>
-					<p class="text-sm text-muted-foreground">Ringkasan konsolidasi lembaga dari seed R1 (PL-038).</p>
-					<div class="grid gap-4 sm:grid-cols-3">
-						@card.Card(card.Props{Size: card.SizeSm}) {
-							@card.Content() {
-								Lembaga aktif: { strconv.Itoa(countActiveInstitutions(institutions)) }
-							}
-						}
-						@card.Card(card.Props{Size: card.SizeSm}) {
-							@card.Content() {
-								Siswa unik: { strconv.Itoa(countTotalStudents(institutions)) }
-							}
-						}
-					</div>
-					@table.Table() {
-						@table.Header() {
-							@table.Row() {
-								@table.Head() {
-									Nama lembaga
+				@sidebar.Inset(sidebar.InsetProps{ID: "main"}) {
+					<div class="flex flex-1 flex-col gap-4 p-4 pt-0">
+						<h1 class="text-2xl font-semibold">Dashboard Admin Yayasan</h1>
+						if data.ErrorMessage != "" {
+							@alert.Alert(alert.Props{Variant: alert.VariantDestructive, Attributes: templ.Attributes{"aria-live": "polite"}}) {
+								@icon.CircleAlert(icon.Props{Class: "size-4", Attributes: templ.Attributes{"aria-hidden": "true"}})
+								@alert.Title() {
+									Ringkasan gagal dimuat
 								}
-								@table.Head() {
-									Jenjang
-								}
-								@table.Head() {
-									Status
+								@alert.Description() {
+									{ data.ErrorMessage } Periksa koneksi lalu coba muat ulang.
 								}
 							}
-						}
-						@table.Body() {
-							if len(institutions) == 0 {
-								@table.Row() {
-									@table.Cell(table.CellProps{Class: "text-center text-muted-foreground", Attributes: templ.Attributes{"colspan": "3"}}) {
-										Belum ada lembaga. Tambah lembaga untuk mulai menggunakan dashboard.
+						} else if data.Loading {
+							<div role="status" class="flex items-center gap-2 text-sm text-muted-foreground">
+								@spinner.Spinner()
+								<span>Memuat ringkasan yayasan...</span>
+							</div>
+						} else {
+							<div class="grid gap-4 sm:grid-cols-2">
+								@card.Card(card.Props{Size: card.SizeSm}) {
+									@card.Content() {
+										Lembaga aktif: { strconv.Itoa(data.ActiveInstitutions) }
 									}
 								}
-							} else {
-								for _, inst := range institutions {
+								@card.Card(card.Props{Size: card.SizeSm}) {
+									@card.Content() {
+										Orang terdata: { strconv.Itoa(data.TotalStudents) }
+									}
+								}
+							</div>
+							@table.Table() {
+								@table.Header() {
 									@table.Row() {
-										@table.Cell(table.CellProps{Class: "font-medium"}) {
-											{ inst.Name }
+										@table.Head() {
+											Nama lembaga
 										}
-										@table.Cell() {
-											{ inst.EducationLevel }
+										@table.Head() {
+											Jenjang
 										}
-										@table.Cell() {
-											if inst.Active {
-												@badge.Badge(badge.Props{Variant: badge.VariantOutline}) {
-													@icon.CircleCheck(icon.Props{Class: "size-3.5 text-primary"})
-													<span>Aktif</span>
+										@table.Head() {
+											Status
+										}
+									}
+								}
+								@table.Body() {
+									if len(data.Institutions) == 0 {
+										@table.Row() {
+											@table.Cell(table.CellProps{Class: "text-center text-muted-foreground", Attributes: templ.Attributes{"colspan": "3"}}) {
+												Belum ada lembaga terdaftar untuk yayasan ini. Tambah lembaga untuk mulai.
+											}
+										}
+									} else {
+										for _, institution := range data.Institutions {
+											@table.Row() {
+												@table.Cell(table.CellProps{Class: "font-medium"}) {
+													{ institution.Name }
 												}
-											} else {
-												@badge.Badge(badge.Props{Variant: badge.VariantSecondary}) {
-													<span>Nonaktif</span>
+												@table.Cell() {
+													{ institution.EducationLevel }
+												}
+												@table.Cell() {
+													if institution.Active {
+														@badge.Badge(badge.Props{Variant: badge.VariantOutline}) {
+															@icon.CircleCheck(icon.Props{Class: "size-3.5 text-primary"})
+															<span>Aktif</span>
+														}
+													} else {
+														@badge.Badge(badge.Props{Variant: badge.VariantSecondary}) {
+															@icon.CircleAlert(icon.Props{Class: "size-3.5 text-muted-foreground"})
+															<span>Nonaktif</span>
+														}
+													}
 												}
 											}
 										}
@@ -148,27 +130,9 @@ templ Dashboard() {
 								}
 							}
 						}
-					}
-				</div>
-			}
+					</div>
+				}
+			</div>
 		}
-		<script nonce={ templ.GetNonce(ctx) }>
-			(() => {
-				document.addEventListener("click", (e) => {
-					if (!(e.target instanceof Element)) return;
-					const item = e.target.closest("#sidebar-team-menu [data-sidebar-team-index]");
-					if (!item) return;
-					const name = item.textContent.trim().replace(/⌘\d$/, "").trim();
-					const plan = item.getAttribute("data-sidebar-team-plan") || "";
-					document.querySelectorAll("[data-sidebar-team-logo]").forEach((logo) => {
-						logo.classList.toggle("hidden", logo.getAttribute("data-sidebar-team-logo") !== item.getAttribute("data-sidebar-team-index"));
-					});
-					const nameEl = document.querySelector("[data-sidebar-team-name]");
-					const planEl = document.querySelector("[data-sidebar-team-plan]");
-					if (nameEl) nameEl.textContent = name;
-					if (planEl) planEl.textContent = plan;
-				});
-			})();
-		</script>
 	}
 }

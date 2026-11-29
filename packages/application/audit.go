@@ -30,7 +30,7 @@ func NewAuditService(store AuditStore, now Clock) *AuditService {
 	return &AuditService{store: store, now: now}
 }
 
-// Record appends one entry. before and after are marshalled to JSON; passing
+// Record appends one entry. before and after are marshaled to JSON; passing
 // nil stores NULL, which the reader can distinguish from an empty object.
 func (s *AuditService) Record(ctx context.Context, foundationID, actorID, action, entity, entityID, reason string, before, after any) error {
 	if foundationID == "" || actorID == "" || action == "" || entity == "" {
