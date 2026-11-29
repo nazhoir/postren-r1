@@ -195,6 +195,16 @@ CREATE INDEX user_kk_blind_index_idx
   ON "user" (foundation_id, kk_blind_index)
   WHERE deleted_at IS NULL AND kk_blind_index IS NOT NULL;
 
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM "user"
+    WHERE role IS NOT NULL AND role NOT IN ('platform_admin', 'staff', 'teacher', 'guardian', 'student')
+  ) THEN
+    RAISE EXCEPTION 'migration 000010 blocked: legacy role values need mapping before user_role_check';
+  END IF;
+END;
+$$;
 ALTER TABLE "user"
   ADD CONSTRAINT user_role_check
   CHECK (role IS NULL OR role IN ('platform_admin', 'staff', 'teacher', 'guardian', 'student'));

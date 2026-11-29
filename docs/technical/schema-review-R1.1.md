@@ -124,7 +124,7 @@ Baseline `SRS-NFR-003` & `SRS-NFR-001`: **5 yayasan**, **5.000 siswa aktif**, **
 | Tabel | Retensi Minimum / Maksimum | Mekanisme Pembersihan / Pemusnahan | Dasar Aturan |
 |---|---|---|---|
 | `audit_log` | **5 tahun** | Append-only; arsip terenkripsi ke S3/R2 setelah 5 tahun lalu drop partisi tahunan | Q3, SRS-NFR-006/009 |
-| `outbox_event` | **30 hari** (status `sent`) / **90 hari** (status `dead_letter`) | Cleanup terjadwal / drop partisi bulanan setelah melewati `expires_at` | Q3, ADR-012 |
+| `outbox_event` | **30 hari** (status `delivered`) / **90 hari** (status `dead_letter`) | Cleanup terjadwal / drop partisi bulanan setelah melewati `expires_at`; baris dengan `expires_at IS NULL` belum bisa dihapus dan menjadi utang R1 karena writer belum ada | Q3, ADR-012 |
 | `consent` | **Selama akun aktif + 5 tahun** | Disimpan sebagai bukti hukum UU PDP; tidak dihapus sebelum masa retensi berakhir | Q3, F-13.9/13.10 |
 | `idempotency_key` | **24 jam** | `DELETE WHERE expires_at < now()` oleh `InProcessScheduler` setiap jam | ADR-009 |
 | `session` & `verification` | **Sesuai `expires_at` + grace 7 hari** | `DELETE WHERE expires_at < now() - interval '7 days'` harian | ADR-005 |
@@ -137,6 +137,8 @@ Baseline `SRS-NFR-003` & `SRS-NFR-001`: **5 yayasan**, **5.000 siswa aktif**, **
 ## 6. Gate Sign-Off Sebelum `migrate up` (`000010`)
 
 Verifikasi teknis dijalankan 29 November 2026 pada container Postgres 17 sementara, bukan pada staging produksi. Bukti: `go test -count=1 ./...` exit 0; `migrate up` versi 1 sampai 10, `down -all`, `up` ulang, dan `seed.sql` dua kali (idempoten) seluruhnya exit 0; data legacy `transfer` dan `permit` ter-backfill menjadi `transfer_manual` dan `excused` saat `up`, lalu kembali saat `down 1`; `TestTenantIsolation100Attempts` PASS dengan 0 kebocoran.
+
+Rollback bersifat **data-conditional**. `down.sql` kini melakukan preflight dan menolak rollback dengan pesan eksplisit bila terdapat multi-periode `grade` atau kunci yang dipakai ulang setelah soft-delete, karena constraint lama akan menolak data tersebut. Bukti `down` di atas hanya membuktikan rollback pada data bersih, bukan pada state produksi pasca-deploy. Arsipkan baris yang bertabrakan sebelum rollback. Setelah rollback ditolak, `golang-migrate` meninggalkan `schema_migrations` pada `version=9, dirty=true` meski DDL v10 masih utuh; operator wajib menyelesaikan data lalu menjalankan `migrate force 10` sebelum `migrate up`.
 
 | Peran | Status | Kriteria Persetujuan |
 |---|---|---|

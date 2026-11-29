@@ -1,5 +1,31 @@
 -- Rollback for 000010_remediation_hardening.up.sql.
 -- Symmetrically reverses all DDL changes introduced by 000010.
+--
+-- Rollback is data-conditional. Post-000010 writes may legally create rows the
+-- old constraints reject (multiple grade periods, reused soft-deleted keys).
+-- Fail early with a named reason instead of an opaque unique violation.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM grade GROUP BY foundation_id, user_id, subject_id, academic_year_id HAVING count(*) > 1) THEN
+    RAISE EXCEPTION 'rollback 000010 blocked: multiple grade periods exist, archive extra periods first';
+  END IF;
+  IF EXISTS (SELECT 1 FROM foundation GROUP BY lower(name) HAVING count(*) > 1) THEN
+    RAISE EXCEPTION 'rollback 000010 blocked: duplicate foundation names exist';
+  END IF;
+  IF EXISTS (SELECT 1 FROM "user" WHERE niy IS NOT NULL GROUP BY foundation_id, niy HAVING count(*) > 1) THEN
+    RAISE EXCEPTION 'rollback 000010 blocked: duplicate NIY exists';
+  END IF;
+  IF EXISTS (SELECT 1 FROM "user" WHERE email IS NOT NULL GROUP BY foundation_id, email HAVING count(*) > 1) THEN
+    RAISE EXCEPTION 'rollback 000010 blocked: duplicate email exists';
+  END IF;
+  IF EXISTS (SELECT 1 FROM "user" WHERE username IS NOT NULL GROUP BY foundation_id, username HAVING count(*) > 1) THEN
+    RAISE EXCEPTION 'rollback 000010 blocked: duplicate username exists';
+  END IF;
+  IF EXISTS (SELECT 1 FROM account GROUP BY foundation_id, provider_id, account_id HAVING count(*) > 1) THEN
+    RAISE EXCEPTION 'rollback 000010 blocked: duplicate provider account exists';
+  END IF;
+END;
+$$;
 
 -- Grants are owned by docker/db/init/01-app-role.sh (least privilege).
 -- Re-granting here would widen postren_app rights after a rollback.

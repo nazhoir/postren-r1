@@ -52,7 +52,7 @@ Disetujui oleh: Product Owner / Project Sponsor
 
 ## 5. Readiness & Persetujuan
 
-- **Approval status**: APPROVED oleh **Product Owner / Project Sponsor** (29 November 2026).
+- **Approval status**: status APPROVED tercatat pada dokumen ini sejak 29 November 2026. Bukti tanda tangan tertulis belum dilampirkan di repositori; PO/Sponsor bertanggung jawab melengkapinya. Bagian §6 hanya draft re-afirmasi, bukan persetujuan baru.
 - **Recommended next step**: selesaikan seluruh pekerjaan Tahap 1 hingga lulus audit konsistensi dokumen, lalu lanjutkan eksekusi Tahap 2 sesuai urutan `Q14`.
 
 ## 6. Re-afirmasi PO (29 November 2026, draft)
@@ -63,4 +63,4 @@ Tinjauan ulang terhadap `Q1` sampai `Q14`, `schema-review-R1.1.md`, dan bukti ve
 |---|---|---|---|
 | Product Owner / Project Sponsor | `[TBD, penandatangan manusia]` | `[TBD]` | `[TBD]` |
 
-Bagian ini draft. Status APPROVED pada §5 tetap berlaku sebagai persetujuan tertulis tanggal 29 November 2026. Orchestrator tidak menandatangani atas nama PO.
+Bagian ini draft. Status APPROVED pada §5 adalah catatan persetujuan dalam dokumen, bukan bukti tanda tangan yang terverifikasi. Orchestrator tidak menandatangani atas nama PO.
