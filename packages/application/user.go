@@ -70,7 +70,7 @@ func (s *UserService) Create(ctx context.Context, name, birthPlace string, birth
 	if name == "" || nik == "" {
 		return nil, errors.New("user name and NIK are required")
 	}
-	nikCipher, nikIndex, keyVersion, err := s.protectField(foundationID, "nik", nik)
+	nikCipher, nikIndex, keyVersion, err := s.protectField(foundationID, "nik", normalizeNIK(nik))
 	if err != nil {
 		return nil, err
 	}

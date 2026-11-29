@@ -20,6 +20,14 @@ type claimVerifications struct {
 	byCode map[string]claimCode
 }
 
+func (m *claimVerifications) Find(_ context.Context, foundationID, code string, now time.Time) (string, error) {
+	entry, ok := m.byCode[code]
+	if !ok || !entry.expiresAt.After(now) {
+		return "", domain.ErrNotFound
+	}
+	return entry.niy, nil
+}
+
 func (m *claimVerifications) Consume(_ context.Context, foundationID, code string, now time.Time) (string, error) {
 	entry, ok := m.byCode[code]
 	if !ok || !entry.expiresAt.After(now) {

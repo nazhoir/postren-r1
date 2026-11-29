@@ -228,8 +228,10 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	secureCookies := cfg.AppEnv == "production"
 	app.Get("/", func(c fiber.Ctx) error {
 		if cfg.AppEnv == "production" {
-			if c.Cookies("session_id") != "" {
-				return c.Redirect().Status(fiber.StatusFound).To("/dashboard")
+			if d != nil {
+				if _, _, err := sessionTenantContext(c, d); err == nil {
+					return c.Redirect().Status(fiber.StatusFound).To("/dashboard")
+				}
 			}
 			return c.Redirect().Status(fiber.StatusFound).To("/login")
 		}
@@ -263,6 +265,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	})
 	app.Get("/change-password", func(c fiber.Ctx) error {
+		if _, _, err := sessionTenantContext(c, d); err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
 		return renderTempl(c, pages.ChangePassword(c.Query("niy"), nil))
 	})
 	app.Post("/change-password", ratelimit.Login(), func(c fiber.Ctx) error {
@@ -280,12 +285,16 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if len(errs) > 0 {
 			return renderErrors()
 		}
-		if d == nil || d.Auth == nil {
+		if d == nil || d.Auth == nil || d.Users == nil {
 			errs["form"] = "Layanan autentikasi belum tersedia."
 			return renderErrors()
 		}
-		tctx, err := tenantContext(c, d)
+		tctx, userID, err := sessionTenantContext(c, d)
 		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		owner, err := d.Users.FindByNIY(tctx, niy)
+		if err != nil || owner.ID != userID {
 			errs["form"] = "Permintaan tidak dapat diproses."
 			return renderErrors()
 		}
@@ -297,12 +306,11 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 	app.Get("/dashboard", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		data := pages.DashboardData{}
-		if d == nil || d.Organizations == nil || d.Users == nil {
-			data.ErrorMessage = "Ringkasan yayasan belum tersedia."
-			return renderTempl(c, pages.Dashboard(data))
-		}
-		tctx, err := tenantContext(c, d)
+		tctx, _, err := sessionTenantContext(c, d)
 		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		if d.Organizations == nil || d.Users == nil {
 			data.ErrorMessage = "Ringkasan yayasan belum tersedia."
 			return renderTempl(c, pages.Dashboard(data))
 		}
@@ -331,12 +339,11 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 	app.Get("/siswa", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		data := pages.SiswaData{}
-		if d == nil || d.Users == nil || d.Organizations == nil {
-			data.ErrorMessage = "Daftar siswa belum tersedia."
-			return renderTempl(c, pages.Siswa(data))
-		}
-		tctx, err := tenantContext(c, d)
+		tctx, _, err := sessionTenantContext(c, d)
 		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		if d.Users == nil || d.Organizations == nil {
 			data.ErrorMessage = "Daftar siswa belum tersedia."
 			return renderTempl(c, pages.Siswa(data))
 		}
@@ -347,9 +354,11 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			names := make(map[string]string, len(users))
 			for _, user := range users {
 				names[user.ID] = user.Name
-				data.Students = append(data.Students, pages.SiswaStudent{
-					ID: user.ID, Name: user.Name, InstitutionID: "",
-				})
+				student := pages.SiswaStudent{ID: user.ID, Name: user.Name}
+				if assignment, assignErr := d.Users.ActiveAssignment(tctx, user.ID); assignErr == nil && assignment != nil {
+					student.InstitutionID = assignment.InstitutionID
+				}
+				data.Students = append(data.Students, student)
 			}
 			if token := c.Cookies("session_id"); token != "" && d.Sessions != nil && d.Family != nil {
 				if guardianID, getErr := d.Sessions.Get(tctx, token); getErr == nil {
@@ -417,6 +426,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		token, err := d.Auth.Login(tctx, niy, password)
 		switch {
 		case errors.Is(err, application.ErrPasswordChangeRequired):
+			c.Cookie(webauth.NewSessionCookie(token, secureCookies))
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/change-password?niy=" + url.QueryEscape(niy))
 		case errors.Is(err, application.ErrInvalidCredentials), errors.Is(err, application.ErrAccountLocked):
 			return renderTempl(c, pages.LoginFeedback(generic))
@@ -488,6 +498,28 @@ func tenantContext(c fiber.Ctx, d *api.Deps) (context.Context, error) {
 		return nil, err
 	}
 	return domain.WithTenant(c.Context(), foundation.ID), nil
+}
+
+// sessionTenantContext resolves the tenant, then requires a valid server-side
+// session. Web pages that read tenant data must not rely on the Host header
+// alone.
+func sessionTenantContext(c fiber.Ctx, d *api.Deps) (context.Context, string, error) {
+	tctx, err := tenantContext(c, d)
+	if err != nil {
+		return nil, "", err
+	}
+	if d == nil || d.Sessions == nil {
+		return nil, "", fmt.Errorf("session store is not configured")
+	}
+	token := c.Cookies("session_id")
+	if token == "" {
+		return nil, "", fmt.Errorf("session required")
+	}
+	userID, err := d.Sessions.Get(tctx, token)
+	if err != nil || userID == "" {
+		return nil, "", fmt.Errorf("session invalid")
+	}
+	return tctx, userID, nil
 }
 
 // contextTeams turns real institutions into switcher options. The product name

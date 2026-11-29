@@ -22,6 +22,24 @@ func NewVerificationRepository(pool *pgxpool.Pool) *VerificationRepository {
 	return &VerificationRepository{manager: NewManager(pool)}
 }
 
+func (r *VerificationRepository) Find(ctx context.Context, foundationID, code string, now time.Time) (string, error) {
+	var value string
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			SELECT value FROM verification
+			WHERE identifier = $1 AND foundation_id = $2 AND expires_at > $3
+			ORDER BY created_at, id
+			LIMIT 1`, code, foundationID, now).Scan(&value)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", domain.ErrNotFound
+	}
+	return value, err
+}
+
 func (r *VerificationRepository) Consume(ctx context.Context, foundationID, code string, now time.Time) (string, error) {
 	var value string
 	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {

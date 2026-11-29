@@ -1,5 +1,7 @@
 # Playwright E2E — R1 (TASK-038)
 
+> **STATUS: scaffold kontrak, BELUM lolos terhadap UI live.** 28 test hanya terverifikasi lewat `npx playwright test --list` (discovery). Sebagian `data-testid` dan rute yang dipakai spec (`/students`, `/institutions`, `/staff`, `/settings/privacy`, `/attendance`) belum tersedia di aplikasi `templ`, sehingga **TASK-038 tetap IN REVIEW**. Jangan mengklaim E2E PASS sebelum selector dan rute diselaraskan lalu suite dijalankan terhadap aplikasi live dengan kredensial nyata.
+
 Skeleton ini menguji alur kritis R1 pada **aplikasi `templ` live**, bukan 12 prototype HTML statis dan bukan data pilot nyata.
 
 ## Prasyarat

@@ -18,6 +18,7 @@ var ErrClaimInvalid = errors.New("invalid claim data")
 // returns the NIY stored in its value column. Implementations are tenant
 // scoped through ctx (and the foundation_id passed by the service).
 type VerificationStore interface {
+	Find(ctx context.Context, foundationID, code string, now time.Time) (string, error)
 	Consume(ctx context.Context, foundationID, code string, now time.Time) (string, error)
 }
 
@@ -78,7 +79,8 @@ func (s *ClaimService) Claim(ctx context.Context, code, nik, birthDate, captchaT
 		return ErrClaimInvalid
 	}
 
-	niy, err := s.verifications.Consume(ctx, foundationID, strings.TrimSpace(code), s.now())
+	code = strings.TrimSpace(code)
+	niy, err := s.verifications.Find(ctx, foundationID, code, s.now())
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return ErrClaimInvalid
@@ -108,9 +110,17 @@ func (s *ClaimService) Claim(ctx context.Context, code, nik, birthDate, captchaT
 		return ErrClaimInvalid
 	}
 
+	// Burn the code only after identity matched, so a typo does not lock the
+	// claimant out permanently.
+	if _, err := s.verifications.Consume(ctx, foundationID, code, s.now()); err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return ErrClaimInvalid
+		}
+		return err
+	}
 	// The activation code is the temporary credential the claimant already
 	// holds; it is consumed from verification but remains their first password.
-	hash, err := HashPassword(strings.TrimSpace(code))
+	hash, err := HashPassword(code)
 	if err != nil {
 		return err
 	}
@@ -124,7 +134,7 @@ func (s *ClaimService) Claim(ctx context.Context, code, nik, birthDate, captchaT
 	}
 	if s.audit != nil {
 		return s.audit.Record(ctx, foundationID, account.UserID, "account.claim", "account", account.ID,
-			"activation code claim", nil, map[string]any{"niy": niy, "claimed_at": claimedAt})
+			"activation code claim", nil, map[string]any{"claimed_at": claimedAt})
 	}
 	return nil
 }
@@ -137,7 +147,7 @@ func saveCredential(ctx context.Context, store AccountStore, account *domain.Log
 }
 
 func normalizeNIK(value string) string {
-	return strings.ToLower(strings.Join(strings.Fields(value), ""))
+	return strings.Join(strings.Fields(value), "")
 }
 
 func parseBirthDate(value string) (time.Time, bool) {
@@ -149,4 +159,3 @@ func parseBirthDate(value string) (time.Time, bool) {
 	}
 	return time.Time{}, false
 }
-

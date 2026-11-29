@@ -158,11 +158,11 @@ func TestLoginRequiresPasswordChange(t *testing.T) {
 	account.MustChangePassword = true
 
 	token, err := svc.Login(context.Background(), "123456", "secret")
-	if !errors.Is(err, ErrPasswordChangeRequired) || token != "" {
+	if !errors.Is(err, ErrPasswordChangeRequired) || token == "" {
 		t.Fatalf("token=%q err=%v", token, err)
 	}
-	if sessions.issued != 0 {
-		t.Fatal("session created before password change")
+	if sessions.issued != 1 {
+		t.Fatalf("forced-change session issued %d times, want 1", sessions.issued)
 	}
 }
 

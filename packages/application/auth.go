@@ -95,7 +95,13 @@ func (s *AuthService) Login(ctx context.Context, niy, password string) (string, 
 		return "", ErrInvalidCredentials
 	}
 	if account.MustChangePassword {
-		return "", ErrPasswordChangeRequired
+		// The password matched, so the caller is authenticated. Issue the
+		// session now so the forced-change page can be protected by it.
+		token, err := s.sessions.Create(ctx, account.UserID)
+		if err != nil {
+			return "", err
+		}
+		return token, ErrPasswordChangeRequired
 	}
 
 	account.ClearLockout()
@@ -119,9 +125,17 @@ func (s *AuthService) ChangePassword(ctx context.Context, niy, currentPassword, 
 	if err != nil {
 		return err
 	}
+	now := s.now()
+	if account.IsLocked(now) {
+		return ErrAccountLocked
+	}
 	if !VerifyPassword(account.PasswordHash, currentPassword) {
+		if saveErr := s.recordFailure(ctx, account, now); saveErr != nil {
+			return saveErr
+		}
 		return ErrInvalidCredentials
 	}
+	account.ClearLockout()
 	hash, err := HashPassword(newPassword)
 	if err != nil {
 		return err
@@ -175,6 +189,7 @@ func VerifyPassword(encoded, password string) bool {
 	if len(want) > math.MaxUint32 {
 		return false
 	}
+	//nolint:gosec // len(want) is bounded by MaxUint32 above.
 	got := argon2.IDKey([]byte(password), salt, uint32(timeCost), uint32(memory), uint8(threads), uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1
 }

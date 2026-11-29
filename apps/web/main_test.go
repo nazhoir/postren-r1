@@ -29,8 +29,8 @@ type fakeReadiness struct {
 	stats postgres.PoolStats
 }
 
-func (f fakeReadiness) Ping(context.Context) error       { return f.err }
-func (f fakeReadiness) PoolStats() postgres.PoolStats    { return f.stats }
+func (f fakeReadiness) Ping(context.Context) error    { return f.err }
+func (f fakeReadiness) PoolStats() postgres.PoolStats { return f.stats }
 
 type fakeOrgRepo struct{}
 
@@ -101,7 +101,11 @@ func TestHomeRenders(t *testing.T) {
 
 func TestHomeRedirectsInProduction(t *testing.T) {
 	prodCfg := config.Config{AppEnv: "production", ShutdownTimeout: 2 * time.Second}
-	app := newApp(prodCfg)
+	deps := &api.Deps{
+		Organizations: application.NewOrganizationService(fakeOrgRepo{}),
+		Sessions:      &fakeSessionStore{sessions: map[string]string{"active-session": "user-1"}},
+	}
+	app := newApp(prodCfg, deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	resp, err := app.Test(req)
@@ -114,6 +118,7 @@ func TestHomeRedirectsInProduction(t *testing.T) {
 	}
 
 	authReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	authReq.Host = "pilot.example.com"
 	authReq.AddCookie(&http.Cookie{Name: "session_id", Value: "active-session"})
 	resp2, err := app.Test(authReq)
 	if err != nil {
