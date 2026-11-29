@@ -60,8 +60,8 @@ templ Siswa(data SiswaData) {
 										}
 									</select>
 								</div>
-								@button.Button(button.Props{ID: "siswa-reset", Type: button.TypeButton, Variant: button.VariantOutline, Class: "min-h-11"}) {
-									Atur ulang filter
+								@button.Button(button.Props{ID: "siswa-reset", Type: button.TypeButton, Variant: button.VariantOutline, Class: "min-h-11 max-w-full whitespace-normal"}) {
+									Atur ulang
 								}
 							</div>
 							<div id="siswa-filter-empty" hidden?={ true } data-testid="student-empty" class="hidden flex flex-col items-start gap-3 border border-border bg-card p-6 text-sm">

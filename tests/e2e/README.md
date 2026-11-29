@@ -26,7 +26,7 @@ Spec yang memakainya di-skip secara eksplisit (lihat bagian "Test yang di-skip")
    | Var | Dipakai oleh |
    |---|---|
    | `E2E_NIY`, `E2E_PASSWORD` | login NIY (`helpers.ts`), klaim + login ulang (`auth.spec.ts`) |
-   | `E2E_CLAIM_CODE`, `E2E_CLAIM_NIK`, `E2E_CLAIM_BIRTH_DATE`, `E2E_NEW_PASSWORD` | klaim akun + ganti password pertama (`auth.spec.ts`) |
+   | `E2E_CLAIM_NIY`, `E2E_CLAIM_CODE`, `E2E_CLAIM_NIK`, `E2E_CLAIM_BIRTH_DATE`, `E2E_NEW_PASSWORD` | klaim akun + ganti password pertama (`auth.spec.ts`) |
 
    Test yang membutuhkan var di atas **di-skip** dengan alasan eksplisit bila var belum diset, tidak ada angka, NIK, password, atau nama yayasan pilot yang dikarang.
 

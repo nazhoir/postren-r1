@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { env, login } from './helpers';
 
 test('UAT-STF-01: klaim akun memaksa ganti password pada login pertama', async ({ page }) => {
-  const niy = env('E2E_NIY');
+  const niy = env('E2E_CLAIM_NIY');
   const code = env('E2E_CLAIM_CODE');
   const nik = env('E2E_CLAIM_NIK');
   const birthDate = env('E2E_CLAIM_BIRTH_DATE');
