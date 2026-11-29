@@ -420,13 +420,13 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			if name == "" {
 				name = c.FormValue("name")
 			}
-			return createPosition(c, d, tctx, name, "/institutions")
+			return createPosition(tctx, c, d, name, "/institutions")
 		case "academic_year":
 			name := c.FormValue("academic_year_name")
 			if name == "" {
 				name = c.FormValue("name")
 			}
-			return createAcademicYear(c, d, tctx, c.FormValue("institution_id"), name)
+			return createAcademicYear(tctx, c, d, c.FormValue("institution_id"), name)
 		}
 		errs := login.FieldErrors{}
 		name := strings.TrimSpace(c.FormValue("name"))
@@ -472,14 +472,14 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if c.FormValue("redirect") == "/staff" {
 			origin = "/staff"
 		}
-		return createPosition(c, d, tctx, c.FormValue("name"), origin)
+		return createPosition(tctx, c, d, c.FormValue("name"), origin)
 	})
 	app.Post("/institutions/academic-years", webauth.RequireCSRF, func(c fiber.Ctx) error {
 		tctx, _, err := sessionTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		return createAcademicYear(c, d, tctx, c.FormValue("institution_id"), c.FormValue("name"))
+		return createAcademicYear(tctx, c, d, c.FormValue("institution_id"), c.FormValue("name"))
 	})
 	app.Get("/staff", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		tctx, _, err := sessionTenantContext(c, d)
@@ -501,7 +501,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if name == "" {
 			name = c.FormValue("name")
 		}
-		return createPosition(c, d, tctx, name, "/staff")
+		return createPosition(tctx, c, d, name, "/staff")
 	})
 	app.Get("/settings/privacy", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		tctx, userID, err := sessionTenantContext(c, d)
@@ -519,14 +519,14 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		return applyConsentForm(c, d, tctx, userID)
+		return applyConsentForm(tctx, c, d, userID)
 	})
 	app.Post("/settings/privacy/consent", webauth.RequireCSRF, func(c fiber.Ctx) error {
 		tctx, userID, err := sessionTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		return applyConsentDecision(c, d, tctx, userID, c.FormValue("purpose"), c.FormValue("decision"), c.FormValue("reason"))
+		return applyConsentDecision(tctx, c, d, userID, c.FormValue("purpose"), c.FormValue("decision"), c.FormValue("reason"))
 	})
 	app.Get("/attendance", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		tctx, _, err := sessionTenantContext(c, d)
@@ -887,25 +887,25 @@ func privacyPageData(tctx context.Context, d *api.Deps, userID string) pages.Pri
 	return data
 }
 
-func renderInstitutionErrors(c fiber.Ctx, tctx context.Context, d *api.Deps, errs login.FieldErrors) error {
+func renderInstitutionErrors(tctx context.Context, c fiber.Ctx, d *api.Deps, errs login.FieldErrors) error {
 	data := institutionsPageData(tctx, d)
 	data.FieldErrors = errs
 	return renderTempl(c, pages.Institutions(data))
 }
 
-func renderStaffErrors(c fiber.Ctx, tctx context.Context, d *api.Deps, errs login.FieldErrors) error {
+func renderStaffErrors(tctx context.Context, c fiber.Ctx, d *api.Deps, errs login.FieldErrors) error {
 	data := staffPageData(tctx, d)
 	data.FieldErrors = errs
 	return renderTempl(c, pages.Staff(data))
 }
 
-func renderPrivacyError(c fiber.Ctx, tctx context.Context, d *api.Deps, userID string) error {
+func renderPrivacyError(tctx context.Context, c fiber.Ctx, d *api.Deps, userID string) error {
 	data := privacyPageData(tctx, d, userID)
 	data.ErrorMessage = "Permintaan consent tidak dapat diproses."
 	return renderTempl(c, pages.Privacy(data))
 }
 
-func createPosition(c fiber.Ctx, d *api.Deps, tctx context.Context, name, origin string) error {
+func createPosition(tctx context.Context, c fiber.Ctx, d *api.Deps, name, origin string) error {
 	name = strings.TrimSpace(name)
 	errs := login.FieldErrors{}
 	if name == "" {
@@ -930,14 +930,14 @@ func createPosition(c fiber.Ctx, d *api.Deps, tctx context.Context, name, origin
 	}
 	if len(errs) > 0 {
 		if origin == "/staff" {
-			return renderStaffErrors(c, tctx, d, errs)
+			return renderStaffErrors(tctx, c, d, errs)
 		}
-		return renderInstitutionErrors(c, tctx, d, errs)
+		return renderInstitutionErrors(tctx, c, d, errs)
 	}
 	return c.Redirect().Status(fiber.StatusSeeOther).To(origin + "?saved=1")
 }
 
-func createAcademicYear(c fiber.Ctx, d *api.Deps, tctx context.Context, institutionID, name string) error {
+func createAcademicYear(tctx context.Context, c fiber.Ctx, d *api.Deps, institutionID, name string) error {
 	institutionID, name = strings.TrimSpace(institutionID), strings.TrimSpace(name)
 	active := c.FormValue("active") != ""
 	errs := login.FieldErrors{}
@@ -987,16 +987,16 @@ func createAcademicYear(c fiber.Ctx, d *api.Deps, tctx context.Context, institut
 		}
 	}
 	if len(errs) > 0 {
-		return renderInstitutionErrors(c, tctx, d, errs)
+		return renderInstitutionErrors(tctx, c, d, errs)
 	}
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/institutions?saved=1")
 }
 
-func applyConsentDecision(c fiber.Ctx, d *api.Deps, tctx context.Context, userID, purpose, decision, reason string) error {
+func applyConsentDecision(tctx context.Context, c fiber.Ctx, d *api.Deps, userID, purpose, decision, reason string) error {
 	knownPurpose := purpose == "privacy_notice" || purpose == "optional_media" || purpose == "optional_third_party"
 	knownDecision := decision == "grant" || decision == "decline" || decision == "withdraw"
 	if !knownPurpose || !knownDecision || (purpose == "privacy_notice" && decision != "grant") || d == nil || d.Consent == nil {
-		return renderPrivacyError(c, tctx, d, userID)
+		return renderPrivacyError(tctx, c, d, userID)
 	}
 	var recordErr error
 	switch decision {
@@ -1008,36 +1008,36 @@ func applyConsentDecision(c fiber.Ctx, d *api.Deps, tctx context.Context, userID
 		recordErr = d.Consent.Withdraw(tctx, userID, userID, purpose, reason)
 	}
 	if recordErr != nil {
-		return renderPrivacyError(c, tctx, d, userID)
+		return renderPrivacyError(tctx, c, d, userID)
 	}
 	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings/privacy?saved=1")
 }
 
-func applyConsentForm(c fiber.Ctx, d *api.Deps, tctx context.Context, userID string) error {
+func applyConsentForm(tctx context.Context, c fiber.Ctx, d *api.Deps, userID string) error {
 	if d == nil || d.Consent == nil {
-		return renderPrivacyError(c, tctx, d, userID)
+		return renderPrivacyError(tctx, c, d, userID)
 	}
 	values, err := url.ParseQuery(string(c.Body()))
 	if err != nil {
-		return renderPrivacyError(c, tctx, d, userID)
+		return renderPrivacyError(tctx, c, d, userID)
 	}
 	optional := map[string]bool{"optional_media": true, "optional_third_party": true}
 	seen := map[string]bool{}
 	for _, purpose := range values["optional_purpose"] {
 		if !optional[purpose] {
-			return renderPrivacyError(c, tctx, d, userID)
+			return renderPrivacyError(tctx, c, d, userID)
 		}
 		if err := d.Consent.Record(tctx, userID, userID, purpose, true, ""); err != nil {
-			return renderPrivacyError(c, tctx, d, userID)
+			return renderPrivacyError(tctx, c, d, userID)
 		}
 		seen[purpose] = true
 	}
 	for _, purpose := range values["revoke"] {
 		if !optional[purpose] {
-			return renderPrivacyError(c, tctx, d, userID)
+			return renderPrivacyError(tctx, c, d, userID)
 		}
 		if err := d.Consent.Withdraw(tctx, userID, userID, purpose, ""); err != nil {
-			return renderPrivacyError(c, tctx, d, userID)
+			return renderPrivacyError(tctx, c, d, userID)
 		}
 		seen[purpose] = true
 	}
@@ -1046,7 +1046,7 @@ func applyConsentForm(c fiber.Ctx, d *api.Deps, tctx context.Context, userID str
 	if len(values["revoke"]) == 0 {
 		consents, listErr := d.Consent.ListForUser(tctx, userID)
 		if listErr != nil {
-			return renderPrivacyError(c, tctx, d, userID)
+			return renderPrivacyError(tctx, c, d, userID)
 		}
 		latest := map[string]bool{}
 		for _, consent := range consents {
@@ -1060,7 +1060,7 @@ func applyConsentForm(c fiber.Ctx, d *api.Deps, tctx context.Context, userID str
 		for purpose, granted := range latest {
 			if granted && !seen[purpose] {
 				if err := d.Consent.Withdraw(tctx, userID, userID, purpose, ""); err != nil {
-					return renderPrivacyError(c, tctx, d, userID)
+					return renderPrivacyError(tctx, c, d, userID)
 				}
 			}
 		}
