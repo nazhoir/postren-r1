@@ -1,6 +1,6 @@
 # SHARED CONTEXT: R1 empat rute yang hilang
 
-Status: **IMPLEMENTED AND VERIFIED**. Dokumen ini adalah kontrak bersama untuk tim yang dibentuk dengan `agent-orchestrator`. Perubahan kontrak wajib diumumkan sebelum implementasi. Catatan sisa: flag `Saved`/`Duplicate` masih berbasis query string dan belum ada role check pada POST admin; keduanya risiko MEDIUM yang tercatat untuk perbaikan berikutnya.
+Status: **IMPLEMENTED AND VERIFIED**. Dokumen ini adalah kontrak bersama untuk tim yang dibentuk dengan `agent-orchestrator`. Perubahan kontrak wajib diumumkan sebelum implementasi. Catatan tindak lanjut: flag `Saved`/`Duplicate` kini memakai flash token sekali pakai di cookie HttpOnly, bukan query string yang bisa dipalsukan; POST admin kini memeriksa role kanonik dari database (`platform_admin`/`staff`, absensi juga `teacher`) dan menolak dengan 403 bila peran tidak sesuai.
 
 ## GOAL
 

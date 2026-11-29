@@ -52,6 +52,20 @@ func NewUserService(repo UserRepository, protector SensitiveDataProtector, now C
 	return &UserService{repo: repo, protector: protector, now: now}
 }
 
+// roleReader is optional so existing fakes keep satisfying UserRepository.
+type roleReader interface {
+	FindRoleByID(ctx context.Context, userID string) (string, error)
+}
+
+// CurrentRole resolves the role of a session user for web authorization.
+func (s *UserService) CurrentRole(ctx context.Context, userID string) (string, error) {
+	reader, ok := s.repo.(roleReader)
+	if !ok {
+		return "", errors.New("user repository does not support role lookup")
+	}
+	return reader.FindRoleByID(ctx, userID)
+}
+
 func (s *UserService) protectField(foundationID, field, plaintext string) (ciphertext, blindIndex []byte, keyVersion int, err error) {
 	if tp, ok := s.protector.(TenantSensitiveDataProtector); ok {
 		c, b, err := tp.ProtectForTenant(foundationID, field, plaintext)
