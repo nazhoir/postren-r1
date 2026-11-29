@@ -79,7 +79,7 @@ templ TeamSwitcher(teams []Team) {
 					}) {
 						@dropdownmenu.Group() {
 							@dropdownmenu.Label(dropdownmenu.LabelProps{Class: "text-xs text-muted-foreground"}) {
-								Konteks
+								Konteks, pengalihan yayasan menyusul
 							}
 							for i, team := range teams {
 								{{
@@ -87,6 +87,7 @@ templ TeamSwitcher(teams []Team) {
 										"data-sidebar-team-index": strconv.Itoa(i),
 										"data-sidebar-team-name":  team.Name,
 										"data-sidebar-team-label": teamRoleLabel(team),
+										"aria-disabled":           "true",
 									}
 									if i == active {
 										itemAttrs["aria-current"] = "true"

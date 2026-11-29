@@ -212,7 +212,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 										}()
 									}
 									ctx = templ.InitializeContext(ctx)
-									templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "Konteks")
+									templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "Konteks, pengalihan yayasan menyusul")
 									if templ_7745c5c3_Err != nil {
 										return templ_7745c5c3_Err
 									}
@@ -227,6 +227,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 										"data-sidebar-team-index": strconv.Itoa(i),
 										"data-sidebar-team-name":  team.Name,
 										"data-sidebar-team-label": teamRoleLabel(team),
+										"aria-disabled":           "true",
 									}
 									if i == active {
 										itemAttrs["aria-current"] = "true"
@@ -258,7 +259,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 										var templ_7745c5c3_Var12 string
 										templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(team.Name)
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 102, Col: 20}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 103, Col: 20}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 										if templ_7745c5c3_Err != nil {
@@ -283,7 +284,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 											var templ_7745c5c3_Var14 string
 											templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(i + 1))
 											if templ_7745c5c3_Err != nil {
-												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 104, Col: 34}
+												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 105, Col: 34}
 											}
 											_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 											if templ_7745c5c3_Err != nil {
@@ -348,7 +349,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 		var templ_7745c5c3_Var15 string
 		templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.GetNonce(ctx)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 114, Col: 50}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 115, Col: 50}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
 		if templ_7745c5c3_Err != nil {
