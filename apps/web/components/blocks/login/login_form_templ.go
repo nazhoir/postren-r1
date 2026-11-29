@@ -87,6 +87,10 @@ func LoginForm(errs FieldErrors) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
+		niyAttrs := AriaFor(errs, "niy")
+		niyAttrs["data-testid"] = "login-niy"
+		passwordAttrs := AriaFor(errs, "password")
+		passwordAttrs["data-testid"] = "login-password"
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div id=\"login-form\" class=\"flex flex-col gap-6\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -116,7 +120,7 @@ func LoginForm(errs FieldErrors) templ.Component {
 					var templ_7745c5c3_Var6 string
 					templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(message)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/login/login_form.templ`, Line: 24, Col: 19}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/login/login_form.templ`, Line: 30, Col: 19}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 					if templ_7745c5c3_Err != nil {
@@ -279,7 +283,7 @@ func LoginForm(errs FieldErrors) templ.Component {
 							Name:        "niy",
 							Placeholder: "Masukkan NIY",
 							Required:    true,
-							Attributes:  AriaFor(errs, "niy"),
+							Attributes:  niyAttrs,
 						}).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
@@ -333,7 +337,7 @@ func LoginForm(errs FieldErrors) templ.Component {
 							Name:       "password",
 							Type:       "password",
 							Required:   true,
-							Attributes: AriaFor(errs, "password"),
+							Attributes: passwordAttrs,
 						}).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
@@ -378,7 +382,7 @@ func LoginForm(errs FieldErrors) templ.Component {
 							}
 							return nil
 						})
-						templ_7745c5c3_Err = button.Button(button.Props{Type: button.TypeSubmit}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = button.Button(button.Props{Type: button.TypeSubmit, Attributes: templ.Attributes{"data-testid": "login-submit"}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}

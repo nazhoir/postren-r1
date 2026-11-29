@@ -69,8 +69,6 @@ func TeamSwitcher(teams []Team) templ.Component {
 		ctx = templ.ClearChildren(ctx)
 		if len(teams) > 0 {
 			active := activeTeamIndex(teams)
-			triggerAttrs := dropdownmenu.Trigger(ctx)
-			triggerAttrs["aria-label"] = "Ganti konteks yayasan atau lembaga"
 			templ_7745c5c3_Var2 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 				templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 				templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
@@ -107,6 +105,9 @@ func TeamSwitcher(teams []Team) templ.Component {
 							}()
 						}
 						ctx = templ.InitializeContext(ctx)
+						triggerAttrs := dropdownmenu.Trigger(ctx)
+						triggerAttrs["aria-label"] = "Ganti konteks yayasan atau lembaga"
+						triggerAttrs["data-testid"] = "team-switcher"
 						templ_7745c5c3_Var5 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 							templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 							templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
@@ -139,7 +140,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 							var templ_7745c5c3_Var6 string
 							templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(teams[active].Name)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 69, Col: 85}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 70, Col: 85}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 							if templ_7745c5c3_Err != nil {
@@ -152,7 +153,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 							var templ_7745c5c3_Var7 string
 							templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(teamRoleLabel(teams[active]))
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 70, Col: 91}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 71, Col: 91}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 							if templ_7745c5c3_Err != nil {
@@ -224,6 +225,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 								}
 								for i, team := range teams {
 									itemAttrs := templ.Attributes{
+										"data-testid":             "team-switcher-option",
 										"data-sidebar-team-index": strconv.Itoa(i),
 										"data-sidebar-team-name":  team.Name,
 										"data-sidebar-team-label": teamRoleLabel(team),
@@ -259,7 +261,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 										var templ_7745c5c3_Var12 string
 										templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(team.Name)
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 103, Col: 20}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 105, Col: 20}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 										if templ_7745c5c3_Err != nil {
@@ -284,7 +286,7 @@ func TeamSwitcher(teams []Team) templ.Component {
 											var templ_7745c5c3_Var14 string
 											templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(i + 1))
 											if templ_7745c5c3_Err != nil {
-												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 105, Col: 34}
+												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 107, Col: 34}
 											}
 											_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 											if templ_7745c5c3_Err != nil {
@@ -349,13 +351,13 @@ func TeamSwitcher(teams []Team) templ.Component {
 		var templ_7745c5c3_Var15 string
 		templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.GetNonce(ctx)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 115, Col: 50}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/components/blocks/sidebar/team_switcher.templ`, Line: 117, Col: 50}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\">\n\t\tdocument.addEventListener(\"click\", (event) => {\n\t\t\tif (!(event.target instanceof Element)) return;\n\t\t\tconst item = event.target.closest(\"#sidebar-team-menu [data-sidebar-team-index]\");\n\t\t\tif (!item) return;\n\t\t\tconst index = item.getAttribute(\"data-sidebar-team-index\");\n\t\t\tdocument.querySelectorAll(\"[data-sidebar-team-logo]\").forEach((logo) => {\n\t\t\t\tlogo.classList.toggle(\"hidden\", logo.getAttribute(\"data-sidebar-team-logo\") !== index);\n\t\t\t});\n\t\t\tconst nameEl = document.querySelector(\"[data-sidebar-team-name]\");\n\t\t\tconst labelEl = document.querySelector(\"[data-sidebar-team-plan]\");\n\t\t\tif (nameEl) nameEl.textContent = item.getAttribute(\"data-sidebar-team-name\") || \"\";\n\t\t\tif (labelEl) labelEl.textContent = item.getAttribute(\"data-sidebar-team-label\") || \"\";\n\t\t\tdocument.querySelectorAll(\"#sidebar-team-menu [data-sidebar-team-index]\").forEach((option) => {\n\t\t\t\toption.removeAttribute(\"aria-current\");\n\t\t\t});\n\t\t\titem.setAttribute(\"aria-current\", \"true\");\n\t\t});\n\t\t// The pendant of useSidebar().isMobile in the block: the menu reads\n\t\t// its side when it opens, onMobileChange keeps it current until the\n\t\t// block is swapped out.\n\t\t// side={isMobile ? \"bottom\" : \"right\"}\n\t\t// The id names the menu popup, its positioner holds the side.\n\t\tconst menu = document.getElementById(\"sidebar-team-menu\")?.parentElement;\n\t\twindow.templ.sidebar.onMobileChange((isMobile) => {\n\t\t\tif (!menu?.isConnected) return false;\n\t\t\tmenu.setAttribute(\"data-templ-side\", isMobile ? \"bottom\" : \"right\");\n\t\t});\n\t</script>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\">\r\n\t\tdocument.addEventListener(\"click\", (event) => {\r\n\t\t\tif (!(event.target instanceof Element)) return;\r\n\t\t\tconst item = event.target.closest(\"#sidebar-team-menu [data-sidebar-team-index]\");\r\n\t\t\tif (!item) return;\r\n\t\t\tconst index = item.getAttribute(\"data-sidebar-team-index\");\r\n\t\t\tdocument.querySelectorAll(\"[data-sidebar-team-logo]\").forEach((logo) => {\r\n\t\t\t\tlogo.classList.toggle(\"hidden\", logo.getAttribute(\"data-sidebar-team-logo\") !== index);\r\n\t\t\t});\r\n\t\t\tconst nameEl = document.querySelector(\"[data-sidebar-team-name]\");\r\n\t\t\tconst labelEl = document.querySelector(\"[data-sidebar-team-plan]\");\r\n\t\t\tif (nameEl) nameEl.textContent = item.getAttribute(\"data-sidebar-team-name\") || \"\";\r\n\t\t\tif (labelEl) labelEl.textContent = item.getAttribute(\"data-sidebar-team-label\") || \"\";\r\n\t\t\tdocument.querySelectorAll(\"#sidebar-team-menu [data-sidebar-team-index]\").forEach((option) => {\r\n\t\t\t\toption.removeAttribute(\"aria-current\");\r\n\t\t\t});\r\n\t\t\titem.setAttribute(\"aria-current\", \"true\");\r\n\t\t});\r\n\t\t// The pendant of useSidebar().isMobile in the block: the menu reads\r\n\t\t// its side when it opens, onMobileChange keeps it current until the\r\n\t\t// block is swapped out.\r\n\t\t// side={isMobile ? \"bottom\" : \"right\"}\r\n\t\t// The id names the menu popup, its positioner holds the side.\r\n\t\tconst menu = document.getElementById(\"sidebar-team-menu\")?.parentElement;\r\n\t\twindow.templ.sidebar.onMobileChange((isMobile) => {\r\n\t\t\tif (!menu?.isConnected) return false;\r\n\t\t\tmenu.setAttribute(\"data-templ-side\", isMobile ? \"bottom\" : \"right\");\r\n\t\t});\r\n\t</script>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
