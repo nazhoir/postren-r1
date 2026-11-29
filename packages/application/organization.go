@@ -20,6 +20,13 @@ type FoundationRepository interface {
 	CreatePosition(ctx context.Context, position *domain.Position) error
 }
 
+// PositionLister is the read capability used by the /staff and /institutions
+// pages. It is separate from FoundationRepository so existing repository
+// doubles that do not list positions keep satisfying the write port.
+type PositionLister interface {
+	ListPositions(ctx context.Context) ([]domain.Position, error)
+}
+
 // OrganizationService manages the pilot foundation and its institutions.
 type OrganizationService struct {
 	repo FoundationRepository
@@ -79,6 +86,14 @@ func (s *OrganizationService) CreateFoundationPosition(ctx context.Context, foun
 
 func (s *OrganizationService) ListInstitutions(ctx context.Context) ([]domain.Institution, error) {
 	return s.repo.ListInstitutions(ctx)
+}
+
+func (s *OrganizationService) ListPositions(ctx context.Context) ([]domain.Position, error) {
+	lister, ok := s.repo.(PositionLister)
+	if !ok {
+		return nil, errors.New("position listing is not supported by this repository")
+	}
+	return lister.ListPositions(ctx)
 }
 
 func (s *OrganizationService) ResolveFoundation(ctx context.Context, subdomain string) (*domain.Foundation, error) {

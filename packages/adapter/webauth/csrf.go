@@ -48,8 +48,16 @@ func RequireCSRF(c fiber.Ctx) error {
 		return c.Next()
 	}
 	cookie := c.Cookies(csrfCookieName)
-	header := c.Get(csrfHeaderName)
-	if cookie == "" || header == "" || subtle.ConstantTimeCompare([]byte(cookie), []byte(header)) != 1 {
+	if cookie == "" {
+		return c.SendStatus(fiber.StatusForbidden)
+	}
+	// Native HTML forms cannot set a header, so a hidden csrf_token field is
+	// accepted as an equivalent double-submit token.
+	token := c.Get(csrfHeaderName)
+	if token == "" {
+		token = c.FormValue(csrfCookieName)
+	}
+	if token == "" || subtle.ConstantTimeCompare([]byte(cookie), []byte(token)) != 1 {
 		return c.SendStatus(fiber.StatusForbidden)
 	}
 	return c.Next()

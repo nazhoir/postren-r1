@@ -1,0 +1,111 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"postren/packages/domain"
+)
+
+type academicRepoStub struct {
+	err           error
+	institutionID string
+	yearID        string
+	calls         int
+}
+
+func (s *academicRepoStub) CreateAcademicYear(context.Context, *domain.AcademicYear) error {
+	return nil
+}
+
+func (s *academicRepoStub) ListAcademicYears(context.Context, string) ([]domain.AcademicYear, error) {
+	return nil, nil
+}
+
+func (s *academicRepoStub) SetActiveAcademicYear(_ context.Context, institutionID, yearID string) error {
+	s.calls++
+	s.institutionID, s.yearID = institutionID, yearID
+	return s.err
+}
+
+func (s *academicRepoStub) CreateClassroom(context.Context, *domain.Classroom) error { return nil }
+
+func (s *academicRepoStub) CreateSubject(context.Context, *domain.Subject) error { return nil }
+
+func (s *academicRepoStub) CreateMajor(context.Context, *domain.Major) error { return nil }
+
+func (s *academicRepoStub) ListMajors(context.Context, string) ([]domain.Major, error) {
+	return nil, nil
+}
+
+func TestAcademicService_SetActiveAcademicYear(t *testing.T) {
+	repoErr := errors.New("unique violation")
+	tests := []struct {
+		name          string
+		ctx           context.Context
+		institutionID string
+		yearID        string
+		repoErr       error
+		wantErr       error
+		wantAnyErr    bool
+		wantCalls     int
+	}{
+		{
+			name:          "activates year in tenant context",
+			ctx:           domain.WithTenant(context.Background(), "foundation-1"),
+			institutionID: "institution-1",
+			yearID:        "year-1",
+			wantCalls:     1,
+		},
+		{
+			name:          "missing tenant never reaches repository",
+			ctx:           context.Background(),
+			institutionID: "institution-1",
+			yearID:        "year-1",
+			wantErr:       domain.ErrTenantMissing,
+		},
+		{
+			name:       "missing institution never reaches repository",
+			ctx:        domain.WithTenant(context.Background(), "foundation-1"),
+			yearID:     "year-1",
+			wantAnyErr: true,
+		},
+		{
+			name:          "missing year never reaches repository",
+			ctx:           domain.WithTenant(context.Background(), "foundation-1"),
+			institutionID: "institution-1",
+			wantAnyErr:    true,
+		},
+		{
+			name:          "propagates conflict",
+			ctx:           domain.WithTenant(context.Background(), "foundation-1"),
+			institutionID: "institution-1",
+			yearID:        "year-1",
+			repoErr:       repoErr,
+			wantErr:       repoErr,
+			wantCalls:     1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			repo := &academicRepoStub{err: tt.repoErr}
+			svc := NewAcademicService(repo)
+			err := svc.SetActiveAcademicYear(tt.ctx, tt.institutionID, tt.yearID)
+			switch {
+			case tt.wantAnyErr:
+				if err == nil {
+					t.Fatal("empty identifier accepted")
+				}
+			case !errors.Is(err, tt.wantErr):
+				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+			case tt.wantCalls == 1 && err == nil && (repo.institutionID != tt.institutionID || repo.yearID != tt.yearID):
+				t.Fatalf("repository got %q/%q, want %q/%q", repo.institutionID, repo.yearID, tt.institutionID, tt.yearID)
+			}
+			if repo.calls != tt.wantCalls {
+				t.Fatalf("repository calls = %d, want %d", repo.calls, tt.wantCalls)
+			}
+		})
+	}
+}

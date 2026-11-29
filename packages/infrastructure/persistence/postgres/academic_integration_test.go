@@ -11,6 +11,57 @@ import (
 	"postren/packages/domain"
 )
 
+func TestSetActiveAcademicYear(t *testing.T) {
+	resetDB(t)
+	ctx := context.Background()
+	foundation, err := testSvc.CreateFoundation(ctx, "Yayasan Tahun Ajaran", "tahun-ajaran")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tctx := domain.WithTenant(ctx, foundation.ID)
+	institution, err := testSvc.CreateInstitution(tctx, foundation.ID, "SD Tahun Ajaran", "school", "SD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := application.NewAcademicService(pgrepo.NewAcademicRepository(testPool))
+	first, err := svc.CreateAcademicYear(tctx, institution.ID, "2026/2027", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.CreateAcademicYear(tctx, institution.ID, "2027/2028", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetActiveAcademicYear(tctx, institution.ID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetActiveAcademicYear(tctx, institution.ID, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	years, err := svc.ListAcademicYears(tctx, institution.ID)
+	if err != nil || len(years) != 2 {
+		t.Fatalf("years = %+v err = %v", years, err)
+	}
+	active := 0
+	for _, year := range years {
+		if year.Active {
+			active++
+			if year.ID != second.ID {
+				t.Fatalf("active year = %q, want %q", year.ID, second.ID)
+			}
+		}
+	}
+	if active != 1 {
+		t.Fatalf("active years = %d, want 1", active)
+	}
+	if err := svc.SetActiveAcademicYear(tctx, "unknown-institution", second.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("unknown institution: got %v", err)
+	}
+	if err := svc.SetActiveAcademicYear(ctx, institution.ID, second.ID); !errors.Is(err, domain.ErrTenantMissing) {
+		t.Fatalf("no tenant context: got %v", err)
+	}
+}
+
 func TestAcademicRulesAndTenantIsolation(t *testing.T) {
 	resetDB(t)
 	ctx := context.Background()

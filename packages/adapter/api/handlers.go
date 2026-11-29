@@ -55,6 +55,8 @@ type Deps struct {
 	Payments      *application.PaymentService
 	Invoices      *application.InvoiceService
 	Attendance    *application.AttendanceService
+	Academic      *application.AcademicService
+	Consent       *application.ConsentService
 	PPDB          *application.PPDBService
 	Claim         *application.ClaimService
 	Family        *application.FamilyService
