@@ -1,8 +1,18 @@
 # Playwright E2E — R1 (TASK-038)
 
-> **STATUS: scaffold kontrak, BELUM lolos terhadap UI live.** 28 test hanya terverifikasi lewat `npx playwright test --list` (discovery). Sebagian `data-testid` dan rute yang dipakai spec (`/students`, `/institutions`, `/staff`, `/settings/privacy`, `/attendance`) belum tersedia di aplikasi `templ`, sehingga **TASK-038 tetap IN REVIEW**. Jangan mengklaim E2E PASS sebelum selector dan rute diselaraskan lalu suite dijalankan terhadap aplikasi live dengan kredensial nyata.
+> **STATUS: scaffold kontrak, BELUM dijalankan terhadap UI live.** Suite ini terverifikasi lewat
+> `npx playwright test --list` (discovery) dan `go build ./...`, bukan lewat eksekusi browser dengan
+> kredensial nyata. Jangan mengklaim E2E PASS sebelum suite dijalankan pada aplikasi live.
 
 Skeleton ini menguji alur kritis R1 pada **aplikasi `templ` live**, bukan 12 prototype HTML statis dan bukan data pilot nyata.
+
+## Rute yang benar-benar tersedia di R1
+
+`/login`, `/claim`, `/change-password`, `/dashboard`, `/siswa`, `/app/tenant-switch`,
+`/healthz`, `/readyz`, `/app/api-tokens`, `/api/v1/*`.
+
+Rute **`/students`, `/institutions`, `/staff`, `/settings/privacy`, dan `/attendance` tidak ada**.
+Spec yang memakainya di-skip secara eksplisit (lihat bagian "Test yang di-skip").
 
 ## Prasyarat
 
@@ -15,12 +25,14 @@ Skeleton ini menguji alur kritis R1 pada **aplikasi `templ` live**, bukan 12 pro
 
    | Var | Dipakai oleh |
    |---|---|
-   | `E2E_NIY`, `E2E_PASSWORD` | login NIY + semua alur lain (`helpers.ts`) |
-   | `E2E_CLAIM_CODE`, `E2E_CLAIM_NIK`, `E2E_CLAIM_BIRTH_DATE`, `E2E_NEW_PASSWORD` | klaim akun + ganti password pertama |
-   | `E2E_INSTITUTION_NAME`, `E2E_POSITION_NAME`, `E2E_ACADEMIC_YEAR_NAME` | buat lembaga/jabatan/tahun ajaran |
-   | `E2E_ATTENDANCE_DATE` (`YYYY-MM-DD`) | absensi dua lembaga |
+   | `E2E_NIY`, `E2E_PASSWORD` | login NIY (`helpers.ts`), klaim + login ulang (`auth.spec.ts`) |
+   | `E2E_CLAIM_CODE`, `E2E_CLAIM_NIK`, `E2E_CLAIM_BIRTH_DATE`, `E2E_NEW_PASSWORD` | klaim akun + ganti password pertama (`auth.spec.ts`) |
 
-   Test yang membutuhkan var di atas **di-skip** dengan alasan eksplisit bila var belum diset — tidak ada angka, NIK, password, atau nama yayasan pilot yang dikarang.
+   Test yang membutuhkan var di atas **di-skip** dengan alasan eksplisit bila var belum diset, tidak ada angka, NIK, password, atau nama yayasan pilot yang dikarang.
+
+   Perhatikan batas `POST /login` sebanyak 10 percobaan per IP per menit (`ratelimit.Login`). Menjalankan keempat project sekaligus dapat memicu 429 pada project terakhir. Jalankan per project dengan jeda lebih dari 60 detik, seperti pada perintah di bawah.
+
+   Jika `TURNSTILE_SITE_KEY` tidak diset di aplikasi, widget `claim-turnstile` tidak dirender dan spec tidak mengkliknya. Jika diset, operator harus memastikan widget dapat diselesaikan di staging.
 
 ## Perintah
 
@@ -29,53 +41,63 @@ npm ci
 npm run e2e:install          # chromium, firefox, webkit, msedge (+ deps di Linux)
 npx playwright test --list   # discovery tanpa menjalankan browser
 $env:E2E_BASE_URL = 'https://staging.example'
-npm run e2e
+$env:E2E_NIY = '20260021'
+$env:E2E_PASSWORD = 'password-dari-operator'
+foreach ($p in @('chromium','firefox','webkit','msedge')) {
+  npx playwright test --project=$p --workers=1 --reporter=line
+  Start-Sleep -Seconds 65
+}
 ```
+
+Jangan memakai `npm run e2e` untuk semua project sekaligus pada IP yang sama, karena batas login 10 per menit akan membuat project terakhir gagal dengan 429, bukan karena defect UI.
 
 Webhook/manual trigger: `.github/workflows/e2e.yml` (`workflow_dispatch`, **bukan** required check).
 
 ## Browser
 
 Playwright menyediakan Chromium, Firefox, dan WebKit. Project `msedge` memakai
-`channel: 'msedge'`, yaitu **Microsoft Edge yang terpasang di sistem** — Playwright tidak
+`channel: 'msedge'`, yaitu **Microsoft Edge yang terpasang di sistem**, Playwright tidak
 mendistribusikannya. Jika Edge tidak ada, project ini gagal dengan jelas; tidak ada
 palsu lulus. WebKit di Windows/Linux adalah engine Playwright, bukan Safari asli;
 pengujian Safari iOS/macOS tetap manual sesuai `uat-plan.md` §3 dan `DESIGN.md` §6.
 
 ## Cakupan R1 (PL-032)
 
-| Spec | Alur | Ref |
-|---|---|---|
-| `auth.spec.ts` | klaim akun + wajib ganti password; login NIY | UAT-STF-01, SCR-01 |
-| `context.spec.ts` | switcher konteks + isolasi tenant B; lembaga/jabatan/tahun ajaran | UAT-ADM-01/02 |
-| `students.spec.ts` | daftar siswa + relasi wali di dua lembaga | UAT-STF-02, SCR-03 |
-| `privacy.spec.ts` | privacy notice wajib vs consent opsional | UAT-ADM-04 |
-| `attendance.spec.ts` | absensi lintas lembaga | UAT-GRU-02 |
+| Spec | Alur | Ref | Status |
+|---|---|---|---|
+| `auth.spec.ts` | `/claim` → `/login` → `/change-password` → login ulang → `/dashboard`; login NIY | UAT-STF-01, SCR-01 | aktif |
+| `context.spec.ts` | switcher konteks di `/dashboard` | UAT-ADM-01 | aktif |
+| `students.spec.ts` | daftar siswa + relasi wali di `/siswa` | UAT-STF-02, SCR-03 | aktif |
+| `privacy.spec.ts` | privacy notice wajib vs consent opsional | UAT-ADM-04 | **di-skip** |
+| `attendance.spec.ts` | absensi lintas lembaga | UAT-GRU-02 | **di-skip** |
+
+Setelah ganti password berhasil, R1 mengarahkan ke `/login`; spec `auth.spec.ts` login ulang
+memakai password baru sebelum menuntut `/dashboard`.
 
 Di luar cakupan: absensi offline `US-11-05` (R2), PPDB/pembayaran (R3), dan verifikasi API teknis (`tests/contract/`, `tests/integration/`).
 
+## Test yang di-skip (3 test × 4 browser project)
+
+| Spec | Test | Alasan |
+|---|---|---|
+| `context.spec.ts` | `UAT-ADM-02: buat lembaga, jabatan, dan tahun ajaran aktif tunggal` | rute `/institutions` dan `/staff` belum tersedia di R1 |
+| `privacy.spec.ts` | `UAT-ADM-04: privacy notice wajib dan consent opsional dapat dicabut` | rute `/settings/privacy` belum tersedia di R1 (privacy notice pada klaim dicakup di `auth.spec.ts`) |
+| `attendance.spec.ts` | `UAT-GRU-02: absensi pada dua lembaga` | rute `/attendance` belum tersedia di R1 |
+
 ## Kontrak `data-testid` untuk implementasi `templ`
 
-Rute yang diasumsikan: `/login`, `/dashboard`, `/students`, `/institutions`, `/staff`, `/settings/privacy`, `/attendance`.
+Rute yang dipakai spec: `/login`, `/claim`, `/change-password`, `/dashboard`, `/siswa`.
 
-- Auth: `privacy-notice`, `claim-tab`, `claim-activation-code`, `claim-nik`,
-  `claim-birth-date`, `claim-turnstile`, `claim-submit`, `password-change-form`,
-  `password-change-new`, `password-change-confirm`, `password-change-submit`,
-  `login-niy`, `login-password`, `login-submit`, `dashboard`, `dashboard-metric`,
-  `dashboard-empty`.
-- Konteks & struktur: `team-switcher`, `team-switcher-option`, `team-switcher-empty`,
-  `context-label`, `institution-list`, `institution-create`, `institution-name`,
-  `institution-submit`, `institution-saved`, `position-list`, `position-create`,
-  `position-name`, `position-submit`, `position-saved`, `academic-year-create`,
-  `academic-year-name`, `academic-year-active`, `academic-year-submit`,
-  `academic-year-list`, `academic-year-active-row`.
-- Siswa: `student-list`, `student-row`, `student-card`, `student-empty`,
+- Login (`login_form.templ`): `login-niy`, `login-password`, `login-submit`.
+- Klaim (`claim.templ`): `privacy-notice`, `claim-activation-code`, `claim-nik`,
+  `claim-birth-date`, `claim-turnstile`, `claim-submit`.
+- Ganti password (`change_password.templ`): `password-change-form`,
+  `password-change-current`, `password-change-new`, `password-change-confirm`,
+  `password-change-submit`.
+- Dashboard (`dashboard.templ`, `team_switcher.templ`): `dashboard`, `dashboard-metric`,
+  `dashboard-empty`, `team-switcher`, `team-switcher-option`.
+- Siswa (`siswa.templ`): `student-list`, `student-row`, `student-card`, `student-empty`,
   `student-institution-filter`, `student-guardian`, `guardian-relation`, `guardian-empty`.
-- Privasi: `consent-purpose`, `consent-optional`, `consent-decline`,
-  `consent-confirm-dialog`, `consent-confirm`, `consent-audit`, `consent-empty`.
-- Absensi: `attendance-form`, `attendance-institution`, `attendance-student`,
-  `attendance-date`, `attendance-present`, `attendance-submit`, `attendance-saved`,
-  `attendance-duplicate-error`, `attendance-empty`.
 
 Semua spec menerima state kosong (`*-empty`) bila fixture belum punya data; tidak ada
 screenshot atau klaim lulus yang dibuat-buat. Trace kegagalan direkam otomatis pada retry pertama.

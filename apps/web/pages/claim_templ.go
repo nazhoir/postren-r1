@@ -219,7 +219,7 @@ func Claim(data ClaimData) templ.Component {
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, " <!-- shortcut: native POST until the htmx layer is bundled locally --> <form method=\"post\" action=\"/claim\" class=\"flex flex-col gap-6\"><fieldset class=\"flex flex-col gap-2\"><legend class=\"text-sm font-semibold\">Pemberitahuan Privasi Pendidikan</legend> <label class=\"flex min-h-11 cursor-pointer items-start gap-3 py-2\"><input type=\"checkbox\" id=\"privacy_notice\" name=\"privacy_notice\" value=\"yes\" required class=\"mt-0.5 size-5 shrink-0 accent-primary focus-visible:ring-2 focus-visible:ring-ring\"> <span class=\"text-sm leading-relaxed\">Saya telah membaca dan memahami dasar pemrosesan data layanan pendidikan inti.</span></label></fieldset><fieldset class=\"flex flex-col gap-2\"><legend class=\"text-sm font-semibold\">Persetujuan opsional</legend><p class=\"text-sm text-muted-foreground\">Publikasi foto atau media dan integrasi pihak ketiga. Menolak memblokir pemrosesan opsional, layanan pendidikan inti tetap berjalan.</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, " <!-- shortcut: native POST until the htmx layer is bundled locally --> <form method=\"post\" action=\"/claim\" class=\"flex flex-col gap-6\"><fieldset class=\"flex flex-col gap-2\"><legend class=\"text-sm font-semibold\">Pemberitahuan Privasi Pendidikan</legend> <label class=\"flex min-h-11 cursor-pointer items-start gap-3 py-2\"><input type=\"checkbox\" id=\"privacy_notice\" name=\"privacy_notice\" value=\"yes\" data-testid=\"privacy-notice\" required class=\"mt-0.5 size-5 shrink-0 accent-primary focus-visible:ring-2 focus-visible:ring-ring\"> <span class=\"text-sm leading-relaxed\">Saya telah membaca dan memahami dasar pemrosesan data layanan pendidikan inti.</span></label></fieldset><fieldset class=\"flex flex-col gap-2\"><legend class=\"text-sm font-semibold\">Persetujuan opsional</legend><p class=\"text-sm text-muted-foreground\">Publikasi foto atau media dan integrasi pihak ketiga. Menolak memblokir pemrosesan opsional, layanan pendidikan inti tetap berjalan.</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -297,6 +297,7 @@ func Claim(data ClaimData) templ.Component {
 								Name:        "code",
 								Placeholder: "Masukkan kode dari lembaga",
 								Required:    true,
+								Attributes:  templ.Attributes{"data-testid": "claim-activation-code"},
 							}).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
@@ -346,6 +347,7 @@ func Claim(data ClaimData) templ.Component {
 								Name:        "nik",
 								Placeholder: "Masukkan NIK sesuai data lembaga",
 								Required:    true,
+								Attributes:  templ.Attributes{"data-testid": "claim-nik"},
 							}).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
@@ -391,10 +393,11 @@ func Claim(data ClaimData) templ.Component {
 								return templ_7745c5c3_Err
 							}
 							templ_7745c5c3_Err = input.Input(input.Props{
-								ID:       "birth_date",
-								Name:     "birth_date",
-								Type:     "date",
-								Required: true,
+								ID:         "birth_date",
+								Name:       "birth_date",
+								Type:       "date",
+								Required:   true,
+								Attributes: templ.Attributes{"data-testid": "claim-birth-date"},
 							}).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
@@ -419,13 +422,13 @@ func Claim(data ClaimData) templ.Component {
 						var templ_7745c5c3_Var20 string
 						templ_7745c5c3_Var20, templ_7745c5c3_Err = templruntime.NewAttributeExpression(data.SiteKey).Resolve(ctx)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/claim.templ`, Line: 107, Col: 62}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/claim.templ`, Line: 110, Col: 62}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var20)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\"></div>")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" data-testid=\"claim-turnstile\"></div>")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -465,7 +468,7 @@ func Claim(data ClaimData) templ.Component {
 						}
 						return nil
 					})
-					templ_7745c5c3_Err = button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11 w-full"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11 w-full", Attributes: templ.Attributes{"data-testid": "claim-submit"}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

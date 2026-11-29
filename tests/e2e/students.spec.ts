@@ -5,22 +5,26 @@ import { login } from './helpers';
 // SCR-03: at 375 px the table becomes cards; both renderings are accepted.
 test('UAT-STF-02: daftar siswa dan relasi wali (SCR-03)', async ({ page }) => {
   await login(page);
-  await page.goto('/students');
+  await page.goto('/siswa');
   await expect(page.getByTestId('student-list')).toBeVisible();
 
   for (const institutionId of [INSTITUTION_A, INSTITUTION_B]) {
     await page.getByTestId('student-institution-filter').selectOption(institutionId);
-    const students = page.getByTestId('student-row').or(page.getByTestId('student-card'));
+    // The filter hides non-matching rows; only visible rows are real results.
+    const students = page.locator(
+      '[data-testid="student-row"]:visible, [data-testid="student-card"]:visible',
+    );
     if ((await students.count()) === 0) {
       await expect(page.getByTestId('student-empty')).toBeVisible();
       continue;
     }
-    await students.first().getByTestId('student-guardian').click();
-    const guardians = page.getByTestId('guardian-relation');
-    if ((await guardians.count()) === 0) {
-      await expect(page.getByTestId('guardian-empty')).toBeVisible();
+    const student = students.first();
+    await student.getByTestId('student-guardian').click();
+    const relations = student.getByTestId('guardian-relation');
+    if ((await relations.count()) === 0) {
+      await expect(student.getByTestId('guardian-empty')).toBeVisible();
     } else {
-      await expect(guardians.first()).toBeVisible();
+      await expect(relations.first()).toBeVisible();
     }
   }
 });

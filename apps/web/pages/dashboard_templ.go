@@ -226,7 +226,7 @@ func Dashboard(props ...DashboardData) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<div class=\"flex flex-1 flex-col gap-4 p-4 pt-0\"><h1 class=\"text-2xl font-semibold\">Dashboard Admin Yayasan</h1>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<div class=\"flex flex-1 flex-col gap-4 p-4 pt-0\" data-testid=\"dashboard\"><h1 class=\"text-2xl font-semibold\">Dashboard Admin Yayasan</h1>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -369,7 +369,7 @@ func Dashboard(props ...DashboardData) templ.Component {
 							}
 							return nil
 						})
-						templ_7745c5c3_Err = card.Card(card.Props{Size: card.SizeSm}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var15), templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = card.Card(card.Props{Size: card.SizeSm, Attributes: templ.Attributes{"data-testid": "dashboard-metric"}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var15), templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -418,7 +418,7 @@ func Dashboard(props ...DashboardData) templ.Component {
 							}
 							return nil
 						})
-						templ_7745c5c3_Err = card.Card(card.Props{Size: card.SizeSm}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = card.Card(card.Props{Size: card.SizeSm, Attributes: templ.Attributes{"data-testid": "dashboard-metric"}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -583,7 +583,7 @@ func Dashboard(props ...DashboardData) templ.Component {
 											}
 											return nil
 										})
-										templ_7745c5c3_Err = table.Cell(table.CellProps{Class: "text-center text-muted-foreground", Attributes: templ.Attributes{"colspan": "3"}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var29), templ_7745c5c3_Buffer)
+										templ_7745c5c3_Err = table.Cell(table.CellProps{Class: "text-center text-muted-foreground", Attributes: templ.Attributes{"colspan": "3", "data-testid": "dashboard-empty"}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var29), templ_7745c5c3_Buffer)
 										if templ_7745c5c3_Err != nil {
 											return templ_7745c5c3_Err
 										}

@@ -98,6 +98,12 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
+		currentAttrs := login.AriaFor(errs, "current_password")
+		currentAttrs["data-testid"] = "password-change-current"
+		newAttrs := login.AriaFor(errs, "new_password")
+		newAttrs["data-testid"] = "password-change-new"
+		confirmAttrs := login.AriaFor(errs, "confirm_password")
+		confirmAttrs["data-testid"] = "password-change-confirm"
 		templ_7745c5c3_Var5 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
@@ -262,7 +268,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 								var templ_7745c5c3_Var14 string
 								templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(errs["form"])
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/change_password.templ`, Line: 52, Col: 24}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/change_password.templ`, Line: 60, Col: 24}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 								if templ_7745c5c3_Err != nil {
@@ -281,14 +287,14 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, " <!-- shortcut: native POST until the htmx layer is bundled locally --> <form id=\"change-password-form\" method=\"post\" action=\"/change-password\" class=\"flex flex-col gap-6\"><input type=\"hidden\" name=\"niy\" value=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, " <!-- shortcut: native POST until the htmx layer is bundled locally --> <form id=\"change-password-form\" method=\"post\" action=\"/change-password\" data-testid=\"password-change-form\" class=\"flex flex-col gap-6\"><input type=\"hidden\" name=\"niy\" value=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var15 string
 					templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(niy).Resolve(ctx)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/change_password.templ`, Line: 58, Col: 51}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/change_password.templ`, Line: 66, Col: 51}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
 					if templ_7745c5c3_Err != nil {
@@ -349,7 +355,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 								Name:       "current_password",
 								Type:       "password",
 								Required:   true,
-								Attributes: login.AriaFor(errs, "current_password"),
+								Attributes: currentAttrs,
 							}).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
@@ -425,7 +431,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 								Name:       "new_password",
 								Type:       "password",
 								Required:   true,
-								Attributes: login.AriaFor(errs, "new_password"),
+								Attributes: newAttrs,
 							}).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
@@ -501,7 +507,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 								Name:       "confirm_password",
 								Type:       "password",
 								Required:   true,
-								Attributes: login.AriaFor(errs, "confirm_password"),
+								Attributes: confirmAttrs,
 							}).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
@@ -562,7 +568,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 						}
 						return nil
 					})
-					templ_7745c5c3_Err = button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11 w-full"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var25), templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11 w-full", Attributes: templ.Attributes{"data-testid": "password-change-submit"}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var25), templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -599,13 +605,13 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 		var templ_7745c5c3_Var26 string
 		templ_7745c5c3_Var26, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.GetNonce(ctx)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/change_password.templ`, Line: 122, Col: 36}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/change_password.templ`, Line: 130, Col: 36}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var26)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "\">\n\t\t(() => {\n\t\t\tconst form = document.getElementById(\"change-password-form\");\n\t\t\tconst next = document.getElementById(\"new_password\");\n\t\t\tconst confirm = document.getElementById(\"confirm_password\");\n\t\t\tconst feedback = document.getElementById(\"password-mismatch\");\n\t\t\tif (!form || !next || !confirm || !feedback) return;\n\t\t\tconst check = () => {\n\t\t\t\tconst mismatch = next.value !== \"\" && confirm.value !== \"\" && next.value !== confirm.value;\n\t\t\t\tfeedback.hidden = !mismatch;\n\t\t\t\tfeedback.classList.toggle(\"hidden\", !mismatch);\n\t\t\t\tnext.setAttribute(\"aria-invalid\", mismatch ? \"true\" : \"false\");\n\t\t\t\tconfirm.setAttribute(\"aria-invalid\", mismatch ? \"true\" : \"false\");\n\t\t\t\treturn !mismatch;\n\t\t\t};\n\t\t\tnext.addEventListener(\"input\", check);\n\t\t\tconfirm.addEventListener(\"input\", check);\n\t\t\tform.addEventListener(\"submit\", (event) => {\n\t\t\t\tif (!check()) event.preventDefault();\n\t\t\t});\n\t\t})();\n\t</script>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "\">\r\n\t\t(() => {\r\n\t\t\tconst form = document.getElementById(\"change-password-form\");\r\n\t\t\tconst next = document.getElementById(\"new_password\");\r\n\t\t\tconst confirm = document.getElementById(\"confirm_password\");\r\n\t\t\tconst feedback = document.getElementById(\"password-mismatch\");\r\n\t\t\tif (!form || !next || !confirm || !feedback) return;\r\n\t\t\tconst check = () => {\r\n\t\t\t\tconst mismatch = next.value !== \"\" && confirm.value !== \"\" && next.value !== confirm.value;\r\n\t\t\t\tfeedback.hidden = !mismatch;\r\n\t\t\t\tfeedback.classList.toggle(\"hidden\", !mismatch);\r\n\t\t\t\tnext.setAttribute(\"aria-invalid\", mismatch ? \"true\" : \"false\");\r\n\t\t\t\tconfirm.setAttribute(\"aria-invalid\", mismatch ? \"true\" : \"false\");\r\n\t\t\t\treturn !mismatch;\r\n\t\t\t};\r\n\t\t\tnext.addEventListener(\"input\", check);\r\n\t\t\tconfirm.addEventListener(\"input\", check);\r\n\t\t\tform.addEventListener(\"submit\", (event) => {\r\n\t\t\t\tif (!check()) event.preventDefault();\r\n\t\t\t});\r\n\t\t})();\r\n\t</script>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

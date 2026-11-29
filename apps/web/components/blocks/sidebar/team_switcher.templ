@@ -43,14 +43,15 @@ func teamLogoHidden(hidden bool) string {
 
 templ TeamSwitcher(teams []Team) {
 	if len(teams) > 0 {
-		{{
-			active := activeTeamIndex(teams)
-			triggerAttrs := dropdownmenu.Trigger(ctx)
-			triggerAttrs["aria-label"] = "Ganti konteks yayasan atau lembaga"
-		}}
+		{{ active := activeTeamIndex(teams) }}
 		@sidebar.Menu() {
 			@sidebar.MenuItem() {
 				@dropdownmenu.DropdownMenu(dropdownmenu.Props{ID: "sidebar-team-menu"}) {
+					{{
+						triggerAttrs := dropdownmenu.Trigger(ctx)
+						triggerAttrs["aria-label"] = "Ganti konteks yayasan atau lembaga"
+						triggerAttrs["data-testid"] = "team-switcher"
+					}}
 					@sidebar.MenuButton(sidebar.MenuButtonProps{
 						Size:       sidebar.MenuButtonSizeLg,
 						Class:      "min-h-11 min-w-11 data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground",
@@ -84,6 +85,7 @@ templ TeamSwitcher(teams []Team) {
 							for i, team := range teams {
 								{{
 									itemAttrs := templ.Attributes{
+										"data-testid":             "team-switcher-option",
 										"data-sidebar-team-index": strconv.Itoa(i),
 										"data-sidebar-team-name":  team.Name,
 										"data-sidebar-team-label": teamRoleLabel(team),
