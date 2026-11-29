@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +19,10 @@ import (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid credentials")
-	ErrAccountLocked      = errors.New("account locked")
+	ErrInvalidCredentials     = errors.New("invalid credentials")
+	ErrAccountLocked          = errors.New("account locked")
+	ErrPasswordChangeRequired = errors.New("password change required")
+	ErrPasswordTooShort       = errors.New("password must be at least 12 characters")
 )
 
 const (
@@ -91,12 +94,55 @@ func (s *AuthService) Login(ctx context.Context, niy, password string) (string, 
 		}
 		return "", ErrInvalidCredentials
 	}
+	if account.MustChangePassword {
+		// The password matched, so the caller is authenticated. Issue the
+		// session now so the forced-change page can be protected by it.
+		token, err := s.sessions.Create(ctx, account.UserID)
+		if err != nil {
+			return "", err
+		}
+		return token, ErrPasswordChangeRequired
+	}
 
 	account.ClearLockout()
 	if err := s.accounts.Save(ctx, account); err != nil {
 		return "", err
 	}
 	return s.sessions.Create(ctx, account.UserID)
+}
+
+// ChangePassword replaces the temporary password and lifts the forced-change
+// flag. A CredentialSaver persists those fields; a plain AccountStore only
+// persists lockout state.
+func (s *AuthService) ChangePassword(ctx context.Context, niy, currentPassword, newPassword string) error {
+	if len(newPassword) < 12 {
+		return ErrPasswordTooShort
+	}
+	account, err := s.accounts.FindByNIY(ctx, niy)
+	if errors.Is(err, domain.ErrNotFound) {
+		return ErrInvalidCredentials
+	}
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	if account.IsLocked(now) {
+		return ErrAccountLocked
+	}
+	if !VerifyPassword(account.PasswordHash, currentPassword) {
+		if saveErr := s.recordFailure(ctx, account, now); saveErr != nil {
+			return saveErr
+		}
+		return ErrInvalidCredentials
+	}
+	account.ClearLockout()
+	hash, err := HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	account.PasswordHash = hash
+	account.MustChangePassword = false
+	return saveCredential(ctx, s.accounts, account)
 }
 
 func (s *AuthService) recordFailure(ctx context.Context, account *domain.LoginAccount, now time.Time) error {
@@ -140,6 +186,10 @@ func VerifyPassword(encoded, password string) bool {
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || err5 != nil || timeCost < 1 || memory < 8 || threads < 1 {
 		return false
 	}
+	if len(want) > math.MaxUint32 {
+		return false
+	}
+	//nolint:gosec // len(want) is bounded by MaxUint32 above.
 	got := argon2.IDKey([]byte(password), salt, uint32(timeCost), uint32(memory), uint8(threads), uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1
 }

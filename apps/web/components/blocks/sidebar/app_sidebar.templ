@@ -46,6 +46,10 @@ var data = struct {
 }
 
 templ AppSidebar(role string, props ...sidebar.Props) {
+	@AppSidebarWithTeams(role, data.Teams, props...)
+}
+
+templ AppSidebarWithTeams(role string, teams []Team, props ...sidebar.Props) {
 	{{ var p sidebar.Props }}
 	if len(props) > 0 {
 		{{ p = props[0] }}
@@ -55,7 +59,7 @@ templ AppSidebar(role string, props ...sidebar.Props) {
 	}
 	@sidebar.Sidebar(p) {
 		@sidebar.Header() {
-			@TeamSwitcher(data.Teams)
+			@TeamSwitcher(teams)
 		}
 		@sidebar.Content() {
 			@NavMain(NavForRole(data.NavMain, role))

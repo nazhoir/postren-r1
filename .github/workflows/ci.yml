@@ -88,10 +88,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Gitleaks secret scan
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Gitleaks secret scan (full history)
+        # The action derives a base^..head range that is invalid for the
+        # repository's parentless root commit, so scan all refs directly.
+        run: |
+          mkdir -p /tmp/gitleaks-8.24.3
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz -o /tmp/gitleaks.tgz
+          tar xzf /tmp/gitleaks.tgz -C /tmp/gitleaks-8.24.3 gitleaks
+          /tmp/gitleaks-8.24.3/gitleaks detect --redact --verbose --exit-code 1 --log-opts=--all
 
       - name: Set up Go 1.27.4
         uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
