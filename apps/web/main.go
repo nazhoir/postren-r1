@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -38,6 +40,53 @@ import (
 	"postren/packages/observability"
 	"postren/packages/ui/components/icon"
 )
+
+// webFlash is a one-time, server-side confirmation state. Query flags such as
+// ?saved=1 are client-controlled and must not be trusted to render success.
+type webFlash struct {
+	Path string
+	Kind string
+}
+
+var webFlashStore sync.Map
+
+func flashRedirect(c fiber.Ctx, path, kind, extra string, secure bool) error {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return err
+	}
+	token := hex.EncodeToString(buf)
+	webFlashStore.Store(token, webFlash{Path: path, Kind: kind})
+	c.Cookie(&fiber.Cookie{
+		Name: "postren_flash", Value: token, Path: "/",
+		HTTPOnly: true, Secure: secure, SameSite: "Strict",
+	})
+	target := path + "?f=" + token
+	if extra != "" {
+		target += "&" + extra
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To(target)
+}
+
+func consumeFlash(c fiber.Ctx, path string, secure bool) string {
+	token := c.Cookies("postren_flash")
+	if token == "" {
+		return ""
+	}
+	value, ok := webFlashStore.LoadAndDelete(token)
+	c.Cookie(&fiber.Cookie{
+		Name: "postren_flash", Value: "", Path: "/",
+		HTTPOnly: true, Secure: secure, SameSite: "Strict", MaxAge: -1,
+	})
+	if !ok {
+		return ""
+	}
+	flash, ok := value.(webFlash)
+	if !ok || flash.Path != path {
+		return ""
+	}
+	return flash.Kind
+}
 
 type poolReadiness struct {
 	pool *pgxpool.Pool
@@ -404,15 +453,18 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
 		data := institutionsPageData(tctx, d)
-		if c.Query("saved") == "1" {
+		if consumeFlash(c, "/institutions", secureCookies) == "saved" {
 			data.Saved = true
 		}
 		return renderTempl(c, pages.Institutions(data))
 	})
 	app.Post("/institutions", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, _, err := sessionTenantContext(c, d)
+		tctx, userID, err := sessionTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		if !webRoleAllowed(tctx, d, userID, domain.RolePlatformAdmin, domain.RoleStaff) {
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah struktur yayasan")
 		}
 		switch c.FormValue("form") {
 		case "position":
@@ -420,13 +472,13 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			if name == "" {
 				name = c.FormValue("name")
 			}
-			return createPosition(tctx, c, d, name, "/institutions")
+			return createPosition(tctx, c, d, name, "/institutions", secureCookies)
 		case "academic_year":
 			name := c.FormValue("academic_year_name")
 			if name == "" {
 				name = c.FormValue("name")
 			}
-			return createAcademicYear(tctx, c, d, c.FormValue("institution_id"), name)
+			return createAcademicYear(tctx, c, d, c.FormValue("institution_id"), name, secureCookies)
 		}
 		errs := login.FieldErrors{}
 		name := strings.TrimSpace(c.FormValue("name"))
@@ -461,25 +513,31 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			data.FieldErrors = errs
 			return renderTempl(c, pages.Institutions(data))
 		}
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/institutions?saved=1")
+		return flashRedirect(c, "/institutions", "saved", "", secureCookies)
 	})
 	app.Post("/institutions/positions", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, _, err := sessionTenantContext(c, d)
+		tctx, userID, err := sessionTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		if !webRoleAllowed(tctx, d, userID, domain.RolePlatformAdmin, domain.RoleStaff) {
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah jabatan")
 		}
 		origin := "/institutions"
 		if c.FormValue("redirect") == "/staff" {
 			origin = "/staff"
 		}
-		return createPosition(tctx, c, d, c.FormValue("name"), origin)
+		return createPosition(tctx, c, d, c.FormValue("name"), origin, secureCookies)
 	})
 	app.Post("/institutions/academic-years", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, _, err := sessionTenantContext(c, d)
+		tctx, userID, err := sessionTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		return createAcademicYear(tctx, c, d, c.FormValue("institution_id"), c.FormValue("name"))
+		if !webRoleAllowed(tctx, d, userID, domain.RolePlatformAdmin, domain.RoleStaff) {
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah tahun ajaran")
+		}
+		return createAcademicYear(tctx, c, d, c.FormValue("institution_id"), c.FormValue("name"), secureCookies)
 	})
 	app.Get("/staff", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		tctx, _, err := sessionTenantContext(c, d)
@@ -487,21 +545,24 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
 		data := staffPageData(tctx, d)
-		if c.Query("saved") == "1" {
+		if consumeFlash(c, "/staff", secureCookies) == "saved" {
 			data.Saved = true
 		}
 		return renderTempl(c, pages.Staff(data))
 	})
 	app.Post("/staff", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, _, err := sessionTenantContext(c, d)
+		tctx, userID, err := sessionTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		if !webRoleAllowed(tctx, d, userID, domain.RolePlatformAdmin, domain.RoleStaff) {
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah staf")
 		}
 		name := c.FormValue("position_name")
 		if name == "" {
 			name = c.FormValue("name")
 		}
-		return createPosition(tctx, c, d, name, "/staff")
+		return createPosition(tctx, c, d, name, "/staff", secureCookies)
 	})
 	app.Get("/settings/privacy", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		tctx, userID, err := sessionTenantContext(c, d)
@@ -509,7 +570,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
 		data := privacyPageData(tctx, d, userID)
-		if c.Query("saved") == "1" {
+		if consumeFlash(c, "/settings/privacy", secureCookies) == "saved" {
 			data.Saved = true
 		}
 		return renderTempl(c, pages.Privacy(data))
@@ -519,14 +580,14 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		return applyConsentForm(tctx, c, d, userID)
+		return applyConsentForm(tctx, c, d, userID, secureCookies)
 	})
 	app.Post("/settings/privacy/consent", webauth.RequireCSRF, func(c fiber.Ctx) error {
 		tctx, userID, err := sessionTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		return applyConsentDecision(tctx, c, d, userID, c.FormValue("purpose"), c.FormValue("decision"), c.FormValue("reason"))
+		return applyConsentDecision(tctx, c, d, userID, c.FormValue("purpose"), c.FormValue("decision"), c.FormValue("reason"), secureCookies)
 	})
 	app.Get("/attendance", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		tctx, _, err := sessionTenantContext(c, d)
@@ -534,10 +595,10 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
 		data := attendancePageData(tctx, d, c.Query("institution_id"), c.Query("date"))
-		if c.Query("saved") == "1" {
+		switch consumeFlash(c, "/attendance", secureCookies) {
+		case "saved":
 			data.Saved = true
-		}
-		if c.Query("duplicate") == "1" {
+		case "duplicate":
 			data.Duplicate = true
 		}
 		return renderTempl(c, pages.Attendance(data))
@@ -546,6 +607,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		tctx, userID, err := sessionTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		if !webRoleAllowed(tctx, d, userID, domain.RoleStaff, domain.RoleTeacher) {
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mencatat absensi")
 		}
 		studentID := strings.TrimSpace(c.FormValue("student_id"))
 		institutionID := strings.TrimSpace(c.FormValue("institution_id"))
@@ -568,8 +632,8 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if len(errs) == 0 {
 			if _, recordErr := d.Attendance.Record(tctx, userID, studentID, day, status); recordErr != nil {
 				if errors.Is(recordErr, domain.ErrConflict) {
-					return c.Redirect().Status(fiber.StatusSeeOther).To(
-						"/attendance?duplicate=1&institution_id=" + url.QueryEscape(institutionID) + "&date=" + url.QueryEscape(date))
+					return flashRedirect(c, "/attendance", "duplicate",
+						"institution_id="+url.QueryEscape(institutionID)+"&date="+url.QueryEscape(date), secureCookies)
 				}
 				errs["form"] = "Absensi gagal disimpan."
 			}
@@ -579,7 +643,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			data.FieldErrors = errs
 			return renderTempl(c, pages.Attendance(data))
 		}
-		return c.Redirect().Status(fiber.StatusSeeOther).To("/attendance?saved=1")
+		return flashRedirect(c, "/attendance", "saved", "", secureCookies)
 	})
 	app.Post("/app/tenant-switch", webauth.RequireCSRF, func(c fiber.Ctx) error {
 		if d == nil || d.Organizations == nil {
@@ -711,6 +775,24 @@ func sessionTenantContext(c fiber.Ctx, d *api.Deps) (context.Context, string, er
 		return nil, "", fmt.Errorf("session invalid")
 	}
 	return tctx, userID, nil
+}
+
+// webRoleAllowed gates tenant writes on the canonical role from the database,
+// not on menu visibility. An unresolvable role fails closed.
+func webRoleAllowed(tctx context.Context, d *api.Deps, userID string, allowed ...string) bool {
+	if d == nil || d.Users == nil || userID == "" {
+		return false
+	}
+	role, err := d.Users.CurrentRole(tctx, userID)
+	if err != nil || role == "" {
+		return false
+	}
+	for _, candidate := range allowed {
+		if role == candidate {
+			return true
+		}
+	}
+	return false
 }
 
 // contextTeams turns real institutions into switcher options. The product name
@@ -905,7 +987,7 @@ func renderPrivacyError(tctx context.Context, c fiber.Ctx, d *api.Deps, userID s
 	return renderTempl(c, pages.Privacy(data))
 }
 
-func createPosition(tctx context.Context, c fiber.Ctx, d *api.Deps, name, origin string) error {
+func createPosition(tctx context.Context, c fiber.Ctx, d *api.Deps, name, origin string, secure bool) error {
 	name = strings.TrimSpace(name)
 	errs := login.FieldErrors{}
 	if name == "" {
@@ -934,10 +1016,10 @@ func createPosition(tctx context.Context, c fiber.Ctx, d *api.Deps, name, origin
 		}
 		return renderInstitutionErrors(tctx, c, d, errs)
 	}
-	return c.Redirect().Status(fiber.StatusSeeOther).To(origin + "?saved=1")
+	return flashRedirect(c, origin, "saved", "", secure)
 }
 
-func createAcademicYear(tctx context.Context, c fiber.Ctx, d *api.Deps, institutionID, name string) error {
+func createAcademicYear(tctx context.Context, c fiber.Ctx, d *api.Deps, institutionID, name string, secure bool) error {
 	institutionID, name = strings.TrimSpace(institutionID), strings.TrimSpace(name)
 	active := c.FormValue("active") != ""
 	errs := login.FieldErrors{}
@@ -989,10 +1071,10 @@ func createAcademicYear(tctx context.Context, c fiber.Ctx, d *api.Deps, institut
 	if len(errs) > 0 {
 		return renderInstitutionErrors(tctx, c, d, errs)
 	}
-	return c.Redirect().Status(fiber.StatusSeeOther).To("/institutions?saved=1")
+	return flashRedirect(c, "/institutions", "saved", "", secure)
 }
 
-func applyConsentDecision(tctx context.Context, c fiber.Ctx, d *api.Deps, userID, purpose, decision, reason string) error {
+func applyConsentDecision(tctx context.Context, c fiber.Ctx, d *api.Deps, userID, purpose, decision, reason string, secure bool) error {
 	knownPurpose := purpose == "privacy_notice" || purpose == "optional_media" || purpose == "optional_third_party"
 	knownDecision := decision == "grant" || decision == "decline" || decision == "withdraw"
 	if !knownPurpose || !knownDecision || (purpose == "privacy_notice" && decision != "grant") || d == nil || d.Consent == nil {
@@ -1010,10 +1092,10 @@ func applyConsentDecision(tctx context.Context, c fiber.Ctx, d *api.Deps, userID
 	if recordErr != nil {
 		return renderPrivacyError(tctx, c, d, userID)
 	}
-	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings/privacy?saved=1")
+	return flashRedirect(c, "/settings/privacy", "saved", "", secure)
 }
 
-func applyConsentForm(tctx context.Context, c fiber.Ctx, d *api.Deps, userID string) error {
+func applyConsentForm(tctx context.Context, c fiber.Ctx, d *api.Deps, userID string, secure bool) error {
 	if d == nil || d.Consent == nil {
 		return renderPrivacyError(tctx, c, d, userID)
 	}
@@ -1065,7 +1147,7 @@ func applyConsentForm(tctx context.Context, c fiber.Ctx, d *api.Deps, userID str
 			}
 		}
 	}
-	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings/privacy?saved=1")
+	return flashRedirect(c, "/settings/privacy", "saved", "", secure)
 }
 
 var webAttendanceStatus = map[string]string{

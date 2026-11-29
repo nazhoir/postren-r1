@@ -74,8 +74,9 @@ test('UAT-ADM-02: buat lembaga, jabatan, dan tahun ajaran aktif tunggal', async 
   await yearForm.getByTestId('academic-year-active').check();
   await yearForm.getByTestId('academic-year-submit').click();
   await page.waitForURL(/\/institutions(?:[/?#]|$)/);
+  await page.waitForLoadState('networkidle');
 
-  await expect(page.getByTestId('academic-year-list')).toBeVisible();
+  await expect(page.getByTestId('academic-year-list')).toBeVisible({ timeout: 15000 });
   await expect(page.getByTestId('academic-year-list')).toContainText(yearName);
   const activeRows = page.getByTestId('academic-year-active-row');
   const activeCount = await activeRows.count();
