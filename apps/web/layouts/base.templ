@@ -9,6 +9,7 @@ templ Base(title string) {
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 			<title>{ title }</title>
+			<link rel="icon" href="data:,"/>
 			<link rel="stylesheet" href="/assets/css/output.css"/>
 			<link rel="preconnect" href="https://fonts.googleapis.com"/>
 			<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -21,6 +22,22 @@ templ Base(title string) {
 		</head>
 		<body>
 			{ children... }
+			<script type="module" nonce={ templ.GetNonce(ctx) }>
+				const csrf = document.cookie
+					.split('; ')
+					.find((part) => part.startsWith('csrf_token='))
+					?.split('=')[1];
+				if (csrf) {
+					document.querySelectorAll('form[method="post"]').forEach((form) => {
+						if (form.querySelector('input[name="csrf_token"]')) return;
+						const field = document.createElement('input');
+						field.type = 'hidden';
+						field.name = 'csrf_token';
+						field.value = decodeURIComponent(csrf);
+						form.appendChild(field);
+					});
+				}
+			</script>
 		</body>
 	</html>
 }

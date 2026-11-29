@@ -3,6 +3,7 @@ package pages
 import (
 	"strings"
 
+	"postren/apps/web/components/blocks/login"
 	sidebarblock "postren/apps/web/components/blocks/sidebar"
 )
 
@@ -105,4 +106,115 @@ func institutionName(id string, institutions []SiswaInstitution) string {
 		}
 	}
 	return "Belum tercatat"
+}
+
+type InstitutionView struct {
+	ID             string
+	Name           string
+	Type           string
+	EducationLevel string
+}
+
+type PositionView struct {
+	ID   string
+	Name string
+}
+
+type AcademicYearView struct {
+	ID            string
+	InstitutionID string
+	Name          string
+	Active        bool
+}
+
+type InstitutionsData struct {
+	Institutions  []InstitutionView
+	Positions     []PositionView
+	AcademicYears []AcademicYearView
+	Teams         []sidebarblock.Team
+	FieldErrors   login.FieldErrors
+	Saved         bool
+	Loading       bool
+	ErrorMessage  string
+}
+
+type AssignmentView struct {
+	ID              string
+	UserID          string
+	UserName        string
+	InstitutionID   string
+	InstitutionName string
+	PositionID      string
+	PositionName    string
+	ValidFrom       string
+}
+
+type StaffData struct {
+	Positions    []PositionView
+	Assignments  []AssignmentView
+	Teams        []sidebarblock.Team
+	FieldErrors  login.FieldErrors
+	Saved        bool
+	ErrorMessage string
+}
+
+type ConsentPurposeView struct {
+	Purpose  string
+	Label    string
+	Granted  bool
+	Optional bool
+}
+
+type ConsentEntryView struct {
+	Purpose    string
+	Status     string
+	RecordedAt string
+}
+
+type PrivacyData struct {
+	NoticeAcknowledged bool
+	Purposes           []ConsentPurposeView
+	Audit              []ConsentEntryView
+	Teams              []sidebarblock.Team
+	Saved              bool
+	ErrorMessage       string
+}
+
+// attendanceStatusLabel maps the canonical stored status to its Indonesian
+// label; unknown values stay visible instead of being silently blank.
+func attendanceStatusLabel(status string) string {
+	switch status {
+	case "present":
+		return "Hadir"
+	case "sick":
+		return "Sakit"
+	case "excused", "permit":
+		return "Izin"
+	case "absent":
+		return "Alpa"
+	case "late":
+		return "Terlambat"
+	default:
+		return status
+	}
+}
+
+type AttendanceStudent struct {
+	ID            string
+	Name          string
+	InstitutionID string
+	Status        string
+}
+
+type AttendanceData struct {
+	Students      []AttendanceStudent
+	Institutions  []SiswaInstitution
+	Teams         []sidebarblock.Team
+	Date          string
+	InstitutionID string
+	FieldErrors   login.FieldErrors
+	Saved         bool
+	Duplicate     bool
+	Loading       bool
+	ErrorMessage  string
 }

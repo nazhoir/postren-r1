@@ -95,6 +95,24 @@ func (r *OrganizationRepository) CreatePosition(ctx context.Context, position *d
 	})
 }
 
+func (r *OrganizationRepository) ListPositions(ctx context.Context) ([]domain.Position, error) {
+	var out []domain.Position
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `
+			SELECT id, foundation_id, name, COALESCE(parent_id, '') AS parent_id, created_at, updated_at, deleted_at
+			FROM position WHERE deleted_at IS NULL ORDER BY name`)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowToStructByName[domain.Position])
+		return err
+	})
+	return out, err
+}
+
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"

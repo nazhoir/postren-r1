@@ -80,6 +80,51 @@ func TestRequireCSRF(t *testing.T) {
 	}
 }
 
+func TestRequireCSRFHiddenField(t *testing.T) {
+	app := testApp()
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := resp.Cookies()[0].Value
+	resp.Body.Close()
+
+	cases := []struct {
+		name       string
+		cookie     string
+		formToken  string
+		header     string
+		wantStatus int
+	}{
+		{"hidden field matches cookie", token, token, "", http.StatusOK},
+		{"hidden field wrong", token, "wrong", "", http.StatusForbidden},
+		{"hidden field without cookie", "", token, "", http.StatusForbidden},
+		{"no token with cookie", token, "", "", http.StatusForbidden},
+		{"header still works", token, "", token, http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := strings.NewReader("csrf_token=" + tc.formToken)
+			req := httptest.NewRequest(http.MethodPost, "/", body)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			if tc.cookie != "" {
+				req.AddCookie(&http.Cookie{Name: csrfCookieName, Value: tc.cookie})
+			}
+			if tc.header != "" {
+				req.Header.Set(csrfHeaderName, tc.header)
+			}
+			resp, err := app.Test(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.wantStatus)
+			}
+		})
+	}
+}
+
 func TestNewSessionCookieIsHttpOnly(t *testing.T) {
 	c := NewSessionCookie("token", true)
 	if !c.HTTPOnly || !c.Secure || !strings.EqualFold(c.SameSite, "Strict") {

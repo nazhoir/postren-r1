@@ -1,0 +1,132 @@
+package pages
+
+import (
+	"postren/apps/web/components/blocks/login"
+	sidebarblock "postren/apps/web/components/blocks/sidebar"
+	"postren/apps/web/layouts"
+	"postren/packages/domain"
+	"postren/packages/ui/components/button"
+	"postren/packages/ui/components/field"
+	"postren/packages/ui/components/input"
+	"postren/packages/ui/components/sidebar"
+	"postren/packages/ui/components/table"
+)
+
+templ Staff(data StaffData) {
+	@layouts.Base("SDM dan Jabatan - Postren") {
+		@sidebar.Provider() {
+			@sidebarblock.AppSidebarWithTeams(domain.RoleStaff, data.Teams)
+			<div class="flex min-w-0 flex-1 flex-col">
+				<header class="flex h-16 shrink-0 items-center gap-2 border-b border-border">
+					<div class="flex items-center gap-2 px-4">
+						@sidebar.Trigger(sidebar.TriggerProps{Class: "-ml-1"})
+						<span class="text-sm font-medium">SDM dan Jabatan</span>
+					</div>
+				</header>
+				@sidebar.Inset(sidebar.InsetProps{ID: "main"}) {
+					<div class="flex flex-1 flex-col gap-6 p-4 pt-0" data-testid="staff">
+						<h1 class="text-2xl font-semibold">SDM dan Jabatan</h1>
+						if data.ErrorMessage != "" {
+							@errorNotice("", "Data SDM gagal dimuat", data.ErrorMessage + " Periksa koneksi lalu muat ulang halaman.")
+						} else {
+							@formError(data.FieldErrors)
+							<section class="flex flex-col gap-4 border border-border bg-card p-4 sm:p-6" aria-labelledby="staff-position-heading">
+								<h2 id="staff-position-heading" class="text-lg font-semibold">Jabatan operasional</h2>
+								@table.Table(table.Props{Attributes: templ.Attributes{"data-testid": "position-list"}}) {
+									@table.Header() {
+										@table.Row() {
+											@table.Head() {
+												Nama jabatan
+											}
+										}
+									}
+									@table.Body() {
+										if len(data.Positions) == 0 {
+											@table.Row() {
+												@table.Cell(table.CellProps{Class: "whitespace-normal text-center text-muted-foreground"}) {
+													Belum ada jabatan operasional. Buat jabatan untuk mengatur izin spesifik.
+												}
+											}
+										} else {
+											for _, position := range data.Positions {
+												@table.Row() {
+													@table.Cell(table.CellProps{Class: "font-medium"}) {
+														{ position.Name }
+													}
+												}
+											}
+										}
+									}
+								}
+								{{ positionAttrs := login.AriaFor(data.FieldErrors, "position_name") }}
+								{{ positionAttrs["data-testid"] = "position-name" }}
+								<form method="post" action="/institutions/positions" data-testid="position-create" class="flex flex-col gap-4 sm:flex-row sm:items-end">
+									<input type="hidden" name="redirect" value="/staff" />
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "position_name"}) {
+											Nama jabatan
+										}
+										@input.Input(input.Props{ID: "position_name", Name: "name", Class: "min-h-11", Required: true, Attributes: positionAttrs})
+										@fieldErrorAs(data.FieldErrors, "position_name", "position_name-error")
+										@fieldErrorAs(data.FieldErrors, "name", "position_name-error")
+									}
+									@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "position-submit"}}) {
+										Tambah jabatan
+									}
+								</form>
+								if data.Saved {
+									@savedNotice("position-saved", "Jabatan berhasil disimpan.")
+								}
+							</section>
+
+							<section class="flex flex-col gap-3" aria-labelledby="assignment-list-heading">
+								<h2 id="assignment-list-heading" class="text-lg font-semibold">Penugasan staf</h2>
+								if len(data.Assignments) == 0 {
+									@emptyNotice("assignment-empty", "Belum ada penugasan jabatan.", "Buat jabatan lalu tetapkan ke staf pada sebuah lembaga.", "/institutions#position-create", "Buat jabatan")
+								} else {
+									@table.Table(table.Props{Attributes: templ.Attributes{"data-testid": "assignment-list"}}) {
+										@table.Header() {
+											@table.Row() {
+												@table.Head() {
+													Nama
+												}
+												@table.Head() {
+													Lembaga
+												}
+												@table.Head() {
+													Jabatan
+												}
+												@table.Head() {
+													Berlaku sejak
+												}
+											}
+										}
+										@table.Body() {
+											for _, assignment := range data.Assignments {
+												@table.Row() {
+													@table.Cell(table.CellProps{Class: "font-medium"}) {
+														{ assignment.UserName }
+													}
+													@table.Cell() {
+														{ assignment.InstitutionName }
+													}
+													@table.Cell() {
+														{ assignment.PositionName }
+													}
+													@table.Cell() {
+														{ assignment.ValidFrom }
+													}
+												}
+											}
+										}
+									}
+								}
+								<p class="text-xs text-muted-foreground">Jumlah penugasan: { len(data.Assignments) }.</p>
+							</section>
+						}
+					</div>
+				}
+			</div>
+		}
+	}
+}

@@ -141,6 +141,7 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 		return nil, nil, err
 	}
 	orgService := application.NewOrganizationService(postgres.NewOrganizationRepository(pool))
+	academicService := application.NewAcademicService(postgres.NewAcademicRepository(pool))
 	auditService := application.NewAuditService(postgres.NewAuditRepository(pool), time.Now)
 	userService := application.NewUserService(postgres.NewUserRepository(pool), protector, time.Now)
 	consentService := application.NewConsentService(postgres.NewConsentRepository(pool), auditService, time.Now)
@@ -190,6 +191,8 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 		Readiness:     poolReadiness{pool: pool},
 		Idempotency:   postgres.NewIdempotencyRepository(pool, postgres.DefaultIdempotencyTTL),
 		Organizations: orgService,
+		Academic:      academicService,
+		Consent:       consentService,
 		Users:         userService,
 		Auth:          authService,
 		Claim:         claimService,
@@ -302,6 +305,11 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			errs["form"] = "Password sementara tidak cocok atau password baru ditolak."
 			return renderErrors()
 		}
+		if d.Consent != nil {
+			// The claim form's mandatory privacy notice is acknowledged at the
+			// first successful password change, when the session owner is known.
+			_ = d.Consent.Record(tctx, userID, userID, "privacy_notice", true, "acknowledged during claim")
+		}
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	})
 	app.Get("/dashboard", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
@@ -389,6 +397,189 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			}
 		}
 		return renderTempl(c, pages.Siswa(data))
+	})
+	app.Get("/institutions", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
+		tctx, _, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		data := institutionsPageData(tctx, d)
+		if c.Query("saved") == "1" {
+			data.Saved = true
+		}
+		return renderTempl(c, pages.Institutions(data))
+	})
+	app.Post("/institutions", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, _, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		switch c.FormValue("form") {
+		case "position":
+			name := c.FormValue("position_name")
+			if name == "" {
+				name = c.FormValue("name")
+			}
+			return createPosition(c, d, tctx, name, "/institutions")
+		case "academic_year":
+			name := c.FormValue("academic_year_name")
+			if name == "" {
+				name = c.FormValue("name")
+			}
+			return createAcademicYear(c, d, tctx, c.FormValue("institution_id"), name)
+		}
+		errs := login.FieldErrors{}
+		name := strings.TrimSpace(c.FormValue("name"))
+		typ := strings.TrimSpace(c.FormValue("type"))
+		level := strings.TrimSpace(c.FormValue("education_level"))
+		if name == "" {
+			errs["name"] = "Nama lembaga wajib diisi."
+		}
+		if typ == "" {
+			errs["type"] = "Jenis lembaga wajib diisi."
+		}
+		if level == "" {
+			errs["education_level"] = "Jenjang pendidikan wajib diisi."
+		}
+		if len(errs) == 0 && (d == nil || d.Organizations == nil) {
+			errs["form"] = "Layanan lembaga belum tersedia."
+		}
+		if len(errs) == 0 {
+			foundationID, tenantErr := domain.TenantFromContext(tctx)
+			if tenantErr != nil {
+				errs["form"] = "Permintaan tidak dapat diproses."
+			} else if _, createErr := d.Organizations.CreateInstitution(tctx, foundationID, name, typ, level); createErr != nil {
+				if errors.Is(createErr, domain.ErrConflict) {
+					errs["name"] = "Lembaga dengan nama tersebut sudah ada."
+				} else {
+					errs["form"] = "Lembaga gagal disimpan."
+				}
+			}
+		}
+		if len(errs) > 0 {
+			data := institutionsPageData(tctx, d)
+			data.FieldErrors = errs
+			return renderTempl(c, pages.Institutions(data))
+		}
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/institutions?saved=1")
+	})
+	app.Post("/institutions/positions", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, _, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		origin := "/institutions"
+		if c.FormValue("redirect") == "/staff" {
+			origin = "/staff"
+		}
+		return createPosition(c, d, tctx, c.FormValue("name"), origin)
+	})
+	app.Post("/institutions/academic-years", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, _, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		return createAcademicYear(c, d, tctx, c.FormValue("institution_id"), c.FormValue("name"))
+	})
+	app.Get("/staff", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
+		tctx, _, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		data := staffPageData(tctx, d)
+		if c.Query("saved") == "1" {
+			data.Saved = true
+		}
+		return renderTempl(c, pages.Staff(data))
+	})
+	app.Post("/staff", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, _, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		name := c.FormValue("position_name")
+		if name == "" {
+			name = c.FormValue("name")
+		}
+		return createPosition(c, d, tctx, name, "/staff")
+	})
+	app.Get("/settings/privacy", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
+		tctx, userID, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		data := privacyPageData(tctx, d, userID)
+		if c.Query("saved") == "1" {
+			data.Saved = true
+		}
+		return renderTempl(c, pages.Privacy(data))
+	})
+	app.Post("/settings/privacy", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, userID, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		return applyConsentForm(c, d, tctx, userID)
+	})
+	app.Post("/settings/privacy/consent", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, userID, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		return applyConsentDecision(c, d, tctx, userID, c.FormValue("purpose"), c.FormValue("decision"), c.FormValue("reason"))
+	})
+	app.Get("/attendance", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
+		tctx, _, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		data := attendancePageData(tctx, d, c.Query("institution_id"), c.Query("date"))
+		if c.Query("saved") == "1" {
+			data.Saved = true
+		}
+		if c.Query("duplicate") == "1" {
+			data.Duplicate = true
+		}
+		return renderTempl(c, pages.Attendance(data))
+	})
+	app.Post("/attendance", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, userID, err := sessionTenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		studentID := strings.TrimSpace(c.FormValue("student_id"))
+		institutionID := strings.TrimSpace(c.FormValue("institution_id"))
+		date := strings.TrimSpace(c.FormValue("date"))
+		status := webAttendanceStatus[strings.ToLower(strings.TrimSpace(c.FormValue("status")))]
+		errs := login.FieldErrors{}
+		if studentID == "" {
+			errs["student_id"] = "Siswa wajib dipilih."
+		}
+		day, dateErr := time.Parse("2006-01-02", date)
+		if dateErr != nil {
+			errs["date"] = "Tanggal harus berformat YYYY-MM-DD."
+		}
+		if status == "" {
+			errs["status"] = "Status kehadiran tidak dikenal."
+		}
+		if len(errs) == 0 && (d == nil || d.Attendance == nil) {
+			errs["form"] = "Layanan absensi belum tersedia."
+		}
+		if len(errs) == 0 {
+			if _, recordErr := d.Attendance.Record(tctx, userID, studentID, day, status); recordErr != nil {
+				if errors.Is(recordErr, domain.ErrConflict) {
+					return c.Redirect().Status(fiber.StatusSeeOther).To(
+						"/attendance?duplicate=1&institution_id=" + url.QueryEscape(institutionID) + "&date=" + url.QueryEscape(date))
+				}
+				errs["form"] = "Absensi gagal disimpan."
+			}
+		}
+		if len(errs) > 0 {
+			data := attendancePageData(tctx, d, c.FormValue("institution_id"), date)
+			data.FieldErrors = errs
+			return renderTempl(c, pages.Attendance(data))
+		}
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/attendance?saved=1")
 	})
 	app.Post("/app/tenant-switch", webauth.RequireCSRF, func(c fiber.Ctx) error {
 		if d == nil || d.Organizations == nil {
@@ -541,6 +732,396 @@ func contextTeams(institutions []domain.Institution) []sidebarblock.Team {
 	}
 	teams[0].Active = true
 	return teams
+}
+
+func institutionsPageData(tctx context.Context, d *api.Deps) pages.InstitutionsData {
+	var data pages.InstitutionsData
+	if d == nil || d.Organizations == nil {
+		data.ErrorMessage = "Layanan lembaga belum tersedia."
+		return data
+	}
+	institutions, err := d.Organizations.ListInstitutions(tctx)
+	if err != nil {
+		data.ErrorMessage = "Daftar lembaga gagal dimuat."
+		return data
+	}
+	data.Teams = contextTeams(institutions)
+	for _, institution := range institutions {
+		if institution.DeletedAt != nil {
+			continue
+		}
+		data.Institutions = append(data.Institutions, pages.InstitutionView{
+			ID: institution.ID, Name: institution.Name,
+			Type: institution.Type, EducationLevel: institution.EducationLevel,
+		})
+	}
+	positions, err := d.Organizations.ListPositions(tctx)
+	if err != nil {
+		data.ErrorMessage = "Daftar jabatan gagal dimuat."
+	} else {
+		for _, position := range positions {
+			data.Positions = append(data.Positions, pages.PositionView{ID: position.ID, Name: position.Name})
+		}
+	}
+	if d.Academic == nil {
+		return data
+	}
+	for _, institution := range institutions {
+		if institution.DeletedAt != nil {
+			continue
+		}
+		years, yearErr := d.Academic.ListAcademicYears(tctx, institution.ID)
+		if yearErr != nil {
+			data.ErrorMessage = "Daftar tahun ajaran gagal dimuat."
+			continue
+		}
+		for _, year := range years {
+			data.AcademicYears = append(data.AcademicYears, pages.AcademicYearView{
+				ID: year.ID, InstitutionID: year.InstitutionID, Name: year.Name, Active: year.Active,
+			})
+		}
+	}
+	return data
+}
+
+func staffPageData(tctx context.Context, d *api.Deps) pages.StaffData {
+	var data pages.StaffData
+	if d == nil || d.Organizations == nil || d.Users == nil {
+		data.ErrorMessage = "Data staf belum tersedia."
+		return data
+	}
+	institutions, err := d.Organizations.ListInstitutions(tctx)
+	if err != nil {
+		data.ErrorMessage = "Daftar lembaga gagal dimuat."
+	} else {
+		data.Teams = contextTeams(institutions)
+	}
+	positions, err := d.Organizations.ListPositions(tctx)
+	if err != nil {
+		data.ErrorMessage = "Daftar jabatan gagal dimuat."
+	} else {
+		for _, position := range positions {
+			data.Positions = append(data.Positions, pages.PositionView{ID: position.ID, Name: position.Name})
+		}
+	}
+	users, err := d.Users.List(tctx)
+	if err != nil {
+		data.ErrorMessage = "Daftar staf gagal dimuat."
+		return data
+	}
+	institutionNames := make(map[string]string, len(institutions))
+	for _, institution := range institutions {
+		institutionNames[institution.ID] = institution.Name
+	}
+	positionNames := make(map[string]string, len(data.Positions))
+	for _, position := range data.Positions {
+		positionNames[position.ID] = position.Name
+	}
+	for _, user := range users {
+		assignment, assignErr := d.Users.ActiveAssignment(tctx, user.ID)
+		if assignErr != nil || assignment == nil {
+			continue
+		}
+		data.Assignments = append(data.Assignments, pages.AssignmentView{
+			ID: assignment.ID, UserID: user.ID, UserName: user.Name,
+			InstitutionID: assignment.InstitutionID, InstitutionName: institutionNames[assignment.InstitutionID],
+			PositionID: assignment.PositionID, PositionName: positionNames[assignment.PositionID],
+			ValidFrom: assignment.ValidFrom.Format("2006-01-02"),
+		})
+	}
+	return data
+}
+
+func privacyPageData(tctx context.Context, d *api.Deps, userID string) pages.PrivacyData {
+	var data pages.PrivacyData
+	if d == nil || d.Organizations == nil {
+		data.ErrorMessage = "Menu privasi belum tersedia."
+		return data
+	}
+	institutions, err := d.Organizations.ListInstitutions(tctx)
+	if err != nil {
+		data.ErrorMessage = "Daftar lembaga gagal dimuat."
+	} else {
+		data.Teams = contextTeams(institutions)
+	}
+	purposes := []struct {
+		id       string
+		label    string
+		optional bool
+	}{
+		{"privacy_notice", "Pemberitahuan privasi", false},
+		{"optional_media", "Penggunaan gambar dan video", true},
+		{"optional_third_party", "Pemberian data kepada pihak ketiga", true},
+	}
+	var consents []domain.Consent
+	if d.Consent == nil {
+		data.ErrorMessage = "Layanan consent belum tersedia."
+	} else {
+		consents, err = d.Consent.ListForUser(tctx, userID)
+		if err != nil {
+			data.ErrorMessage = "Riwayat consent gagal dimuat."
+		}
+	}
+	latest := make(map[string]domain.Consent, len(consents))
+	for _, consent := range consents {
+		if _, seen := latest[consent.Purpose]; !seen {
+			latest[consent.Purpose] = consent
+		}
+	}
+	for _, purpose := range purposes {
+		consent, seen := latest[purpose.id]
+		granted := seen && consent.Status == domain.ConsentGranted && consent.RevokedAt.IsZero()
+		if purpose.id == "privacy_notice" && granted {
+			data.NoticeAcknowledged = true
+		}
+		data.Purposes = append(data.Purposes, pages.ConsentPurposeView{
+			Purpose: purpose.id, Label: purpose.label, Granted: granted, Optional: purpose.optional,
+		})
+	}
+	for _, consent := range consents {
+		data.Audit = append(data.Audit, pages.ConsentEntryView{
+			Purpose: consent.Purpose, Status: string(consent.Status),
+			RecordedAt: consent.RecordedAt.Format("2006-01-02 15:04"),
+		})
+	}
+	return data
+}
+
+func renderInstitutionErrors(c fiber.Ctx, tctx context.Context, d *api.Deps, errs login.FieldErrors) error {
+	data := institutionsPageData(tctx, d)
+	data.FieldErrors = errs
+	return renderTempl(c, pages.Institutions(data))
+}
+
+func renderStaffErrors(c fiber.Ctx, tctx context.Context, d *api.Deps, errs login.FieldErrors) error {
+	data := staffPageData(tctx, d)
+	data.FieldErrors = errs
+	return renderTempl(c, pages.Staff(data))
+}
+
+func renderPrivacyError(c fiber.Ctx, tctx context.Context, d *api.Deps, userID string) error {
+	data := privacyPageData(tctx, d, userID)
+	data.ErrorMessage = "Permintaan consent tidak dapat diproses."
+	return renderTempl(c, pages.Privacy(data))
+}
+
+func createPosition(c fiber.Ctx, d *api.Deps, tctx context.Context, name, origin string) error {
+	name = strings.TrimSpace(name)
+	errs := login.FieldErrors{}
+	if name == "" {
+		errs["name"] = "Nama jabatan wajib diisi."
+		errs["position_name"] = "Nama jabatan wajib diisi."
+	}
+	if len(errs) == 0 && (d == nil || d.Organizations == nil) {
+		errs["form"] = "Layanan jabatan belum tersedia."
+	}
+	if len(errs) == 0 {
+		foundationID, tenantErr := domain.TenantFromContext(tctx)
+		if tenantErr != nil {
+			errs["form"] = "Permintaan tidak dapat diproses."
+		} else if _, createErr := d.Organizations.CreateFoundationPosition(tctx, foundationID, name); createErr != nil {
+			if errors.Is(createErr, domain.ErrConflict) {
+				errs["name"] = "Jabatan dengan nama tersebut sudah ada."
+				errs["position_name"] = errs["name"]
+			} else {
+				errs["form"] = "Jabatan gagal disimpan."
+			}
+		}
+	}
+	if len(errs) > 0 {
+		if origin == "/staff" {
+			return renderStaffErrors(c, tctx, d, errs)
+		}
+		return renderInstitutionErrors(c, tctx, d, errs)
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To(origin + "?saved=1")
+}
+
+func createAcademicYear(c fiber.Ctx, d *api.Deps, tctx context.Context, institutionID, name string) error {
+	institutionID, name = strings.TrimSpace(institutionID), strings.TrimSpace(name)
+	active := c.FormValue("active") != ""
+	errs := login.FieldErrors{}
+	if name == "" {
+		errs["name"] = "Nama tahun ajaran wajib diisi."
+		errs["academic_year_name"] = errs["name"]
+	}
+	if institutionID == "" && (d == nil || d.Organizations == nil) {
+		errs["form"] = "Layanan lembaga belum tersedia."
+	}
+	if institutionID == "" && len(errs) == 0 {
+		// shortcut: the page has no institution picker; the first institution is
+		// used, add a selector when the UI supports multiple institutions.
+		institutions, listErr := d.Organizations.ListInstitutions(tctx)
+		if listErr != nil {
+			errs["form"] = "Daftar lembaga gagal dimuat."
+		}
+		for _, institution := range institutions {
+			if institution.DeletedAt == nil {
+				institutionID = institution.ID
+				break
+			}
+		}
+		if institutionID == "" {
+			errs["institution_id"] = "Lembaga wajib dipilih."
+		}
+	}
+	if len(errs) == 0 && (d == nil || d.Academic == nil) {
+		errs["form"] = "Layanan tahun ajaran belum tersedia."
+	}
+	if len(errs) == 0 {
+		year, createErr := d.Academic.CreateAcademicYear(tctx, institutionID, name, false)
+		switch {
+		case errors.Is(createErr, domain.ErrConflict):
+			errs["name"] = "Tahun ajaran dengan nama tersebut sudah ada."
+			errs["academic_year_name"] = errs["name"]
+		case createErr != nil:
+			errs["form"] = "Tahun ajaran gagal disimpan."
+		case active:
+			if activateErr := d.Academic.SetActiveAcademicYear(tctx, institutionID, year.ID); activateErr != nil {
+				if errors.Is(activateErr, domain.ErrConflict) {
+					errs["active"] = "Tahun ajaran aktif lain sudah ada."
+				} else {
+					errs["form"] = "Tahun ajaran gagal diaktifkan."
+				}
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return renderInstitutionErrors(c, tctx, d, errs)
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/institutions?saved=1")
+}
+
+func applyConsentDecision(c fiber.Ctx, d *api.Deps, tctx context.Context, userID, purpose, decision, reason string) error {
+	knownPurpose := purpose == "privacy_notice" || purpose == "optional_media" || purpose == "optional_third_party"
+	knownDecision := decision == "grant" || decision == "decline" || decision == "withdraw"
+	if !knownPurpose || !knownDecision || (purpose == "privacy_notice" && decision != "grant") || d == nil || d.Consent == nil {
+		return renderPrivacyError(c, tctx, d, userID)
+	}
+	var recordErr error
+	switch decision {
+	case "grant":
+		recordErr = d.Consent.Record(tctx, userID, userID, purpose, true, reason)
+	case "decline":
+		recordErr = d.Consent.Record(tctx, userID, userID, purpose, false, reason)
+	case "withdraw":
+		recordErr = d.Consent.Withdraw(tctx, userID, userID, purpose, reason)
+	}
+	if recordErr != nil {
+		return renderPrivacyError(c, tctx, d, userID)
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings/privacy?saved=1")
+}
+
+func applyConsentForm(c fiber.Ctx, d *api.Deps, tctx context.Context, userID string) error {
+	if d == nil || d.Consent == nil {
+		return renderPrivacyError(c, tctx, d, userID)
+	}
+	values, err := url.ParseQuery(string(c.Body()))
+	if err != nil {
+		return renderPrivacyError(c, tctx, d, userID)
+	}
+	optional := map[string]bool{"optional_media": true, "optional_third_party": true}
+	seen := map[string]bool{}
+	for _, purpose := range values["optional_purpose"] {
+		if !optional[purpose] {
+			return renderPrivacyError(c, tctx, d, userID)
+		}
+		if err := d.Consent.Record(tctx, userID, userID, purpose, true, ""); err != nil {
+			return renderPrivacyError(c, tctx, d, userID)
+		}
+		seen[purpose] = true
+	}
+	for _, purpose := range values["revoke"] {
+		if !optional[purpose] {
+			return renderPrivacyError(c, tctx, d, userID)
+		}
+		if err := d.Consent.Withdraw(tctx, userID, userID, purpose, ""); err != nil {
+			return renderPrivacyError(c, tctx, d, userID)
+		}
+		seen[purpose] = true
+	}
+	// Unchecking an optional purpose is a withdrawal; privacy_notice is
+	// mandatory and the revoke form already carries explicit decisions.
+	if len(values["revoke"]) == 0 {
+		consents, listErr := d.Consent.ListForUser(tctx, userID)
+		if listErr != nil {
+			return renderPrivacyError(c, tctx, d, userID)
+		}
+		latest := map[string]bool{}
+		for _, consent := range consents {
+			if !optional[consent.Purpose] {
+				continue
+			}
+			if _, checked := latest[consent.Purpose]; !checked {
+				latest[consent.Purpose] = consent.Status == domain.ConsentGranted && consent.RevokedAt.IsZero()
+			}
+		}
+		for purpose, granted := range latest {
+			if granted && !seen[purpose] {
+				if err := d.Consent.Withdraw(tctx, userID, userID, purpose, ""); err != nil {
+					return renderPrivacyError(c, tctx, d, userID)
+				}
+			}
+		}
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/settings/privacy?saved=1")
+}
+
+var webAttendanceStatus = map[string]string{
+	"present": "present", "hadir": "present",
+	"sick": "sick", "sakit": "sick",
+	"excused": "excused", "izin": "excused",
+	"absent": "absent", "alpa": "absent",
+	"late": "late", "terlambat": "late",
+}
+
+func attendancePageData(tctx context.Context, d *api.Deps, institutionID, date string) pages.AttendanceData {
+	data := pages.AttendanceData{InstitutionID: institutionID, Date: date}
+	if d == nil || d.Organizations == nil || d.Users == nil {
+		data.ErrorMessage = "Data absensi belum tersedia."
+		return data
+	}
+	institutions, err := d.Organizations.ListInstitutions(tctx)
+	if err != nil {
+		data.ErrorMessage = "Daftar lembaga gagal dimuat."
+	} else {
+		data.Teams = contextTeams(institutions)
+		for _, institution := range institutions {
+			if institution.DeletedAt != nil {
+				continue
+			}
+			data.Institutions = append(data.Institutions, pages.SiswaInstitution{
+				ID: institution.ID, Name: institution.Name, EducationLevel: institution.EducationLevel,
+			})
+		}
+	}
+	users, err := d.Users.List(tctx)
+	if err != nil {
+		data.ErrorMessage = "Daftar siswa gagal dimuat."
+		return data
+	}
+	day, validDate := time.Parse("2006-01-02", date)
+	for _, user := range users {
+		assignment, assignErr := d.Users.ActiveAssignment(tctx, user.ID)
+		if assignErr != nil || assignment == nil {
+			continue
+		}
+		if institutionID != "" && assignment.InstitutionID != institutionID {
+			continue
+		}
+		student := pages.AttendanceStudent{ID: user.ID, Name: user.Name, InstitutionID: assignment.InstitutionID}
+		if validDate == nil && d.Attendance != nil {
+			records, listErr := d.Attendance.List(tctx, user.ID, day, day)
+			if listErr != nil {
+				data.ErrorMessage = "Riwayat absensi gagal dimuat."
+			} else if len(records) > 0 {
+				student.Status = records[0].Status
+			}
+		}
+		data.Students = append(data.Students, student)
+	}
+	return data
 }
 
 // listen binds the port. An explicit PORT binds exactly (the templ proxy in

@@ -66,6 +66,17 @@ func (s *ConsentService) Record(ctx context.Context, actorID, userID, purpose st
 	return s.audit.Record(ctx, foundationID, actorID, "consent.record", "consent", consent.ID, reason, nil, status)
 }
 
+// ListForUser returns the append-only audit trail for one subject.
+func (s *ConsentService) ListForUser(ctx context.Context, userID string) ([]domain.Consent, error) {
+	if _, err := domain.TenantFromContext(ctx); err != nil {
+		return nil, err
+	}
+	if userID == "" {
+		return nil, errors.New("consent: user is required")
+	}
+	return s.repo.ListByUser(ctx, userID)
+}
+
 // Require refuses to process data when consent is absent or was declined.
 func (s *ConsentService) Require(ctx context.Context, userID, purpose string) error {
 	consent, err := s.repo.Latest(ctx, userID, purpose)

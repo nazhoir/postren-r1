@@ -59,6 +59,38 @@ func (r *AcademicRepository) ListAcademicYears(ctx context.Context, institutionI
 	return out, err
 }
 
+// SetActiveAcademicYear deactivates every other active year of the institution
+// before activating the target, so the partial unique index never sees two
+// active rows at once.
+func (r *AcademicRepository) SetActiveAcademicYear(ctx context.Context, institutionID, yearID string) error {
+	return r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		var found bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM academic_year
+				WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL)`, yearID, institutionID).Scan(&found); err != nil {
+			return err
+		}
+		if !found {
+			return domain.ErrNotFound
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE academic_year SET active = false, updated_at = now()
+			WHERE institution_id = $1 AND active AND deleted_at IS NULL AND id <> $2`, institutionID, yearID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			UPDATE academic_year SET active = true, updated_at = now()
+			WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL`, yearID, institutionID)
+		if isUniqueViolation(err) {
+			return domain.ErrConflict
+		}
+		return err
+	})
+}
+
 func (r *AcademicRepository) CreateClassroom(ctx context.Context, classroom *domain.Classroom) error {
 	return r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		if err := SetTenant(ctx, tx); err != nil {
