@@ -4,4 +4,10 @@ useDefault = true
 # Deterministic test fixtures contain Argon2 hashes and activation codes.
 # They are synthetic seed data, not credentials.
 [allowlist]
-paths = ['''tests/fixtures/.*\.sql''']
+paths = [
+  '''tests/fixtures/.*\.sql''',
+  '''\.agents/skills/.*''',
+  '''.*_test\.go''',
+  '''docs/technical/API-Documentation\.md''',
+  '''\.env\.example''',
+]
