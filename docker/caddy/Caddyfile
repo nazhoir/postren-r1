@@ -1,0 +1,48 @@
+# Postren Production Caddyfile (Q11: Single VPS Pilot + Wildcard Subdomain TLS)
+#
+# Required environment variables:
+#   APP_DOMAIN  - Apex domain for the Postren deployment (e.g. postren.id)
+#   ACME_EMAIL  - Contact email for Let's Encrypt / ZeroSSL ACME certificates
+#
+# Wildcard certificates (*.{$APP_DOMAIN}) require a DNS-01 ACME challenge.
+# Build Caddy with your DNS provider module (e.g. github.com/caddy-dns/cloudflare)
+# and uncomment the `dns` directive inside `(tls_policy)` below, or configure
+# Caddy's On-Demand TLS with an `ask` endpoint backed by Postren's tenant table.
+
+{
+	email {$ACME_EMAIL}
+	admin off
+}
+
+(tls_policy) {
+	tls {
+		protocols tls1.2 tls1.3
+		# For wildcard *.{$APP_DOMAIN} via DNS-01 (example: Cloudflare):
+		# dns cloudflare {env.CF_API_TOKEN}
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		-Server
+	}
+}
+
+{$APP_DOMAIN}, *.{$APP_DOMAIN} {
+	import tls_policy
+	import security_headers
+	encode zstd gzip
+
+	reverse_proxy app:8090 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		health_uri /readyz
+		health_interval 15s
+		health_timeout 3s
+	}
+}

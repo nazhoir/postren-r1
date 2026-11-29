@@ -1,0 +1,22 @@
+{
+  "scripts": {
+    "dir": "assets/js",
+    "path": "/assets/js"
+  },
+  "$schema": "https://shadcn-templ.com/schema/components.json",
+  "style": "base-sera",
+  "tailwind": {
+    "css": "../../packages/ui/styles/globals.css",
+    "baseColor": "mist",
+    "cssVariables": true
+  },
+  "rtl": false,
+  "iconLibrary": "lucide",
+  "menuColor": "inverted-translucent",
+  "menuAccent": "subtle",
+  "aliases": {
+    "components": "postren/apps/web/components",
+    "utils": "postren/packages/ui/utils",
+    "ui": "postren/packages/ui/components"
+  }
+}

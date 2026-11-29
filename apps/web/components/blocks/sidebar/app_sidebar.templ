@@ -1,0 +1,68 @@
+package sidebar
+
+import (
+	"postren/packages/domain"
+	"postren/packages/ui/components/icon"
+	"postren/packages/ui/components/sidebar"
+)
+
+// Identitas dan paket memakai nilai seed R1 sampai backend tersedia.
+var data = struct {
+	User     User
+	Teams    []Team
+	NavMain  []NavMainItem
+	Projects []Project
+}{
+	User: User{
+		Name:   "Admin Yayasan",
+		Email:  "admin@pilot.postren.example",
+		Avatar: "",
+	},
+	Teams: []Team{
+		{Name: "Postren", Logo: icon.Logo, Plan: "Pilot R1"},
+	},
+	NavMain: []NavMainItem{
+		{
+			Title: "Dashboard", URL: "/dashboard", Icon: icon.LayoutDashboard, IsActive: true,
+			Roles: []string{domain.RoleStaff, domain.RoleTeacher},
+			Items: []NavMainSubItem{
+				{Title: "Ringkasan", URL: "/dashboard"},
+			},
+		},
+		{
+			Title: "Beranda", URL: "/", Icon: icon.House,
+			Items: []NavMainSubItem{
+				{Title: "Komponen", URL: "/"},
+			},
+		},
+		{
+			Title: "Masuk", URL: "/login", Icon: icon.LogIn,
+			Items: []NavMainSubItem{
+				{Title: "Form masuk", URL: "/login"},
+			},
+		},
+	},
+	Projects: nil,
+}
+
+templ AppSidebar(role string, props ...sidebar.Props) {
+	{{ var p sidebar.Props }}
+	if len(props) > 0 {
+		{{ p = props[0] }}
+	}
+	if p.Collapsible == "" {
+		{{ p.Collapsible = sidebar.CollapsibleIcon }}
+	}
+	@sidebar.Sidebar(p) {
+		@sidebar.Header() {
+			@TeamSwitcher(data.Teams)
+		}
+		@sidebar.Content() {
+			@NavMain(NavForRole(data.NavMain, role))
+		}
+		@sidebar.Footer() {
+			@NavUser(data.User)
+		}
+		@sidebar.Rail()
+	}
+}

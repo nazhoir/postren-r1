@@ -1,0 +1,26 @@
+package layouts
+
+import "postren/packages/ui/components"
+
+templ Base(title string) {
+	<!DOCTYPE html>
+	<html lang="id">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ title }</title>
+			<link rel="stylesheet" href="/assets/css/output.css"/>
+			<link rel="preconnect" href="https://fonts.googleapis.com"/>
+			<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+			<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Inter:wght@100..900&display=swap" rel="stylesheet"/>
+			// htmx v2 self-hosted asset drives partial updates (pagination,
+			// lazy drawers, form validation) through hx-* attributes against
+			// templ fragments without relying on external beta CDNs.
+			<script src="/assets/js/htmx.min.js"></script>
+			@components.Scripts()
+		</head>
+		<body>
+			{ children... }
+		</body>
+	</html>
+}

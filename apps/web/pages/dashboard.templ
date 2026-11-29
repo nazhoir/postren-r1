@@ -1,0 +1,174 @@
+package pages
+
+import (
+	"strconv"
+
+	sidebarblock "postren/apps/web/components/blocks/sidebar"
+	"postren/apps/web/layouts"
+	"postren/packages/domain"
+	"postren/packages/ui/components/badge"
+	"postren/packages/ui/components/breadcrumb"
+	"postren/packages/ui/components/card"
+	"postren/packages/ui/components/icon"
+	"postren/packages/ui/components/separator"
+	"postren/packages/ui/components/sidebar"
+	"postren/packages/ui/components/table"
+)
+
+type dashboardInstitution struct {
+	Name           string
+	EducationLevel string
+	Active         bool
+	StudentCount   int
+}
+
+func defaultPilotInstitutions() []dashboardInstitution {
+	return []dashboardInstitution{
+		{
+			Name:           "Postren Elementary",
+			EducationLevel: "SD",
+			Active:         true,
+			StudentCount:   12,
+		},
+		{
+			Name:           "Postren Middle School",
+			EducationLevel: "SMP",
+			Active:         true,
+			StudentCount:   8,
+		},
+	}
+}
+
+func countActiveInstitutions(items []dashboardInstitution) int {
+	count := 0
+	for _, item := range items {
+		if item.Active {
+			count++
+		}
+	}
+	return count
+}
+
+func countTotalStudents(items []dashboardInstitution) int {
+	total := 0
+	for _, item := range items {
+		total += item.StudentCount
+	}
+	return total
+}
+
+templ Dashboard() {
+	{{ institutions := defaultPilotInstitutions() }}
+	@layouts.Base("Dashboard Admin Yayasan - Postren") {
+		@sidebar.Provider() {
+			@sidebarblock.AppSidebar(domain.RoleStaff)
+			@sidebar.Inset(sidebar.InsetProps{ID: "main"}) {
+				<header class="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+					<div class="flex items-center gap-2 px-4">
+						@sidebar.Trigger(sidebar.TriggerProps{Class: "-ml-1"})
+						@separator.Separator(separator.Props{
+							Orientation: separator.OrientationVertical,
+							Class:       "mr-2 data-vertical:h-4 data-vertical:self-auto",
+						})
+						@breadcrumb.Breadcrumb() {
+							@breadcrumb.List() {
+								@breadcrumb.Item(breadcrumb.ItemProps{Class: "hidden md:block"}) {
+									@breadcrumb.Link(breadcrumb.LinkProps{Href: "/dashboard"}) {
+										Beranda
+									}
+								}
+								@breadcrumb.Separator(breadcrumb.SeparatorProps{Class: "hidden md:block"})
+								@breadcrumb.Item() {
+									@breadcrumb.Page() {
+										Dashboard
+									}
+								}
+							}
+						}
+					</div>
+				</header>
+				<div class="flex flex-1 flex-col gap-4 p-4 pt-0">
+					<h1 class="text-2xl font-semibold">Dashboard Admin Yayasan</h1>
+					<p class="text-sm text-muted-foreground">Ringkasan konsolidasi lembaga dari seed R1 (PL-038).</p>
+					<div class="grid gap-4 sm:grid-cols-3">
+						@card.Card(card.Props{Size: card.SizeSm}) {
+							@card.Content() {
+								Lembaga aktif: { strconv.Itoa(countActiveInstitutions(institutions)) }
+							}
+						}
+						@card.Card(card.Props{Size: card.SizeSm}) {
+							@card.Content() {
+								Siswa unik: { strconv.Itoa(countTotalStudents(institutions)) }
+							}
+						}
+					</div>
+					@table.Table() {
+						@table.Header() {
+							@table.Row() {
+								@table.Head() {
+									Nama lembaga
+								}
+								@table.Head() {
+									Jenjang
+								}
+								@table.Head() {
+									Status
+								}
+							}
+						}
+						@table.Body() {
+							if len(institutions) == 0 {
+								@table.Row() {
+									@table.Cell(table.CellProps{Class: "text-center text-muted-foreground", Attributes: templ.Attributes{"colspan": "3"}}) {
+										Belum ada lembaga. Tambah lembaga untuk mulai menggunakan dashboard.
+									}
+								}
+							} else {
+								for _, inst := range institutions {
+									@table.Row() {
+										@table.Cell(table.CellProps{Class: "font-medium"}) {
+											{ inst.Name }
+										}
+										@table.Cell() {
+											{ inst.EducationLevel }
+										}
+										@table.Cell() {
+											if inst.Active {
+												@badge.Badge(badge.Props{Variant: badge.VariantOutline}) {
+													@icon.CircleCheck(icon.Props{Class: "size-3.5 text-primary"})
+													<span>Aktif</span>
+												}
+											} else {
+												@badge.Badge(badge.Props{Variant: badge.VariantSecondary}) {
+													<span>Nonaktif</span>
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				</div>
+			}
+		}
+		<script nonce={ templ.GetNonce(ctx) }>
+			(() => {
+				document.addEventListener("click", (e) => {
+					if (!(e.target instanceof Element)) return;
+					const item = e.target.closest("#sidebar-team-menu [data-sidebar-team-index]");
+					if (!item) return;
+					const name = item.textContent.trim().replace(/⌘\d$/, "").trim();
+					const plan = item.getAttribute("data-sidebar-team-plan") || "";
+					document.querySelectorAll("[data-sidebar-team-logo]").forEach((logo) => {
+						logo.classList.toggle("hidden", logo.getAttribute("data-sidebar-team-logo") !== item.getAttribute("data-sidebar-team-index"));
+					});
+					const nameEl = document.querySelector("[data-sidebar-team-name]");
+					const planEl = document.querySelector("[data-sidebar-team-plan]");
+					if (nameEl) nameEl.textContent = name;
+					if (planEl) planEl.textContent = plan;
+				});
+			})();
+		</script>
+	}
+}

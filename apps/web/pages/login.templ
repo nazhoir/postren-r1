@@ -1,0 +1,29 @@
+package pages
+
+import (
+	"postren/apps/web/components/blocks/login"
+	"postren/apps/web/layouts"
+	"postren/packages/ui/components/icon"
+)
+
+templ Login() {
+	@layouts.Base("Login dan Klaim Akun - Postren") {
+		<main id="main" class="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10">
+			<h1 class="sr-only">Login dan Klaim Akun</h1>
+			<div class="flex w-full max-w-sm flex-col gap-6">
+				<a href="/" class="flex items-center gap-2 self-center font-medium">
+					@icon.Logo()
+					Postren
+				</a>
+				@login.LoginForm(nil)
+			</div>
+		</main>
+	}
+}
+
+templ LoginFeedback(message string) {
+	<div id="login-feedback" role="status" class="flex flex-col gap-2 rounded-md border border-border bg-card p-4 text-sm text-foreground">
+		<p>{ message }</p>
+		<a href="/dashboard" class="underline underline-offset-4">Buka dashboard</a>
+	</div>
+}

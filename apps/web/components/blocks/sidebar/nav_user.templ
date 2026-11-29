@@ -1,0 +1,84 @@
+package sidebar
+
+import (
+	"postren/packages/ui/components/avatar"
+	"postren/packages/ui/components/dropdownmenu"
+	"postren/packages/ui/components/icon"
+	"postren/packages/ui/components/sidebar"
+)
+
+type User struct {
+	Name   string
+	Email  string
+	Avatar string
+}
+
+templ NavUser(user User) {
+	@sidebar.Menu() {
+		@sidebar.MenuItem() {
+			@dropdownmenu.DropdownMenu(dropdownmenu.Props{ID: "sidebar-nav-user-menu"}) {
+				@sidebar.MenuButton(sidebar.MenuButtonProps{
+					Size:       sidebar.MenuButtonSizeLg,
+					Class:      "aria-expanded:bg-muted",
+					Attributes: dropdownmenu.Trigger(ctx),
+				}) {
+					@avatar.Avatar() {
+						if user.Avatar != "" {
+							@avatar.Image(avatar.ImageProps{Src: user.Avatar, Alt: user.Name})
+						}
+						@avatar.Fallback() {
+							NP
+						}
+					}
+					<div class="grid flex-1 text-left text-sm leading-tight">
+						<span class="truncate font-medium">{ user.Name }</span>
+						<span class="truncate text-xs">{ user.Email }</span>
+					</div>
+					@icon.ChevronsUpDown(icon.Props{Class: "ml-auto size-4"})
+				}
+				@dropdownmenu.Content(dropdownmenu.ContentProps{
+					Class:      "w-fit",
+					Side:       dropdownmenu.SideRight,
+					Align:      dropdownmenu.AlignEnd,
+					SideOffset: 4,
+				}) {
+					@dropdownmenu.Group() {
+						@dropdownmenu.Label(dropdownmenu.LabelProps{Class: "p-0 font-normal"}) {
+							<div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
+								@avatar.Avatar() {
+									if user.Avatar != "" {
+										@avatar.Image(avatar.ImageProps{Src: user.Avatar, Alt: user.Name})
+									}
+									@avatar.Fallback() {
+										NP
+									}
+								}
+								<div class="grid flex-1 text-left text-sm leading-tight">
+									<span class="truncate font-medium">{ user.Name }</span>
+									<span class="truncate text-xs">{ user.Email }</span>
+								</div>
+							</div>
+						}
+					}
+					@dropdownmenu.Separator()
+					@dropdownmenu.Item(dropdownmenu.ItemProps{Href: "/login"}) {
+						@icon.LogOut()
+						Keluar
+					}
+				}
+			}
+		}
+	}
+	<script type="module" nonce={ templ.GetNonce(ctx) }>
+		// The pendant of useSidebar().isMobile in the block: the menu reads
+		// its side when it opens, onMobileChange keeps it current until the
+		// block is swapped out.
+		// side={isMobile ? "bottom" : "right"}
+		// The id names the menu popup, its positioner holds the side.
+		const menu = document.getElementById("sidebar-nav-user-menu")?.parentElement;
+		window.templ.sidebar.onMobileChange((isMobile) => {
+			if (!menu?.isConnected) return false;
+			menu.setAttribute("data-templ-side", isMobile ? "bottom" : "right");
+		});
+	</script>
+}

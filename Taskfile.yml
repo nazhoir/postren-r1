@@ -1,0 +1,95 @@
+version: "3"
+
+dotenv:
+  - .env
+
+# One include per app. A new app under apps/ gets its own Taskfile.yml and an
+# entry here; its tasks run in its directory.
+includes:
+  web:
+    taskfile: ./apps/web/Taskfile.yml
+    dir: ./apps/web
+
+tasks:
+  dev:
+    desc: Start the web app with hot reload
+    cmds:
+      - task: web:dev
+
+  build:
+    desc: Build every app with production assets
+    cmds:
+      - task: web:build
+
+  check:lint:
+    desc: Run golangci-lint across the entire module
+    cmds:
+      - golangci-lint run ./...
+
+  check:cover:
+    desc: Run tests with race detector and print total, domain, and application coverage
+    cmds:
+      - go test -race -count=1 -coverprofile=coverage.out ./...
+      - |
+        total_cov=$(go tool cover -func=coverage.out | awk '/^total:/ {print $3}')
+        domain_cov=$(go test -cover ./packages/domain/... | awk '/coverage:/ {gsub("%","",$5); sum+=$5; n++} END {if (n>0) printf "%.1f%%", sum/n; else print "0.0%"}')
+        app_cov=$(go test -cover ./packages/application/... | awk '/coverage:/ {gsub("%","",$5); sum+=$5; n++} END {if (n>0) printf "%.1f%%", sum/n; else print "0.0%"}')
+        echo "Coverage Summary -> Total: ${total_cov} | Domain: ${domain_cov} | Application: ${app_cov}"
+
+  check:imports:
+    desc: Verify domain code has no forbidden imports
+    cmds:
+      - go test ./packages/archcheck/... -count=1
+
+  check:a11y:
+    desc: Verify prototype accessibility invariants
+    cmds:
+      - go test ./tests/a11y -count=1
+
+  check:contract:
+    desc: Verify the API router against openapi.yaml
+    cmds:
+      - go test ./packages/adapter/api/... -run TestContract -count=1
+
+  check:secrets:
+    desc: Scan repository and git history for leaked secrets via gitleaks (with git fallback)
+    cmds:
+      - |
+        if command -v gitleaks >/dev/null 2>&1; then
+          gitleaks detect --source . --verbose --redact
+          exit 0
+        fi
+        echo "WARN: gitleaks not installed locally; running fallback git grep/log scan (install gitleaks for full parity with CI)" >&2
+        if git grep -nIE '(postgres(ql)?://[^[:space:]]+:[^[:space:]@]+@|(SECRET|PASSWORD|TOKEN|API_KEY)[[:space:]]*=[[:space:]]*[A-Za-z0-9+/=_-]{12,}|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})' -- . ':(exclude).agents/**' ':(exclude).env.example' ':(exclude)Taskfile.yml'; then
+          echo "secret-like value found in working tree" >&2
+          exit 1
+        fi
+        for pattern in 'ghp_[A-Za-z0-9]{20,}' 'sk-[A-Za-z0-9]{20,}' 'AKIA[0-9A-Z]{16}' 'BEGIN [A-Z ]*PRIVATE KEY' 'postgres://[^[:space:]]+:[^[:space:]@]+@'; do
+          matches="$(git log --all -G"$pattern" --oneline -- . ':(exclude).agents/**' ':(exclude).env.example' ':(exclude)Taskfile.yml' ':(exclude)compose.yml' ':(exclude)compose.prod.yml')"
+          if [ -n "$matches" ]; then
+            echo "secret-like value found in history ($pattern):" >&2
+            printf '%s\n' "$matches" >&2
+            exit 1
+          fi
+        done
+        echo "no secret-like values found"
+
+  migrate:up:
+    desc: Apply reviewed SQL migrations (PL-037) using the explicit migrate profile
+    cmds:
+      - docker compose --profile migrate run --rm migrate
+
+  migrate:down:
+    desc: Roll back the latest SQL migration in the local dev database
+    cmds:
+      - docker compose --profile migrate run --rm --entrypoint /bin/sh migrate -c 'migrate -path /migrations -database "$DATABASE_URL" down 1'
+
+  seed:
+    desc: Load deterministic development seed data into the local dev database
+    cmds:
+      - docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" < tests/fixtures/seed.sql
+
+  backup:db:
+    desc: Run encrypted PostgreSQL backup to S3/R2
+    cmds:
+      - bash ./docker/scripts/backup-db.sh

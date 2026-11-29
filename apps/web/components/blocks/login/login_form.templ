@@ -1,0 +1,82 @@
+package login
+
+import (
+	"postren/packages/ui/components/alert"
+	"postren/packages/ui/components/button"
+	"postren/packages/ui/components/card"
+	"postren/packages/ui/components/field"
+	"postren/packages/ui/components/input"
+)
+
+templ fieldError(errs FieldErrors, field string) {
+	if errs.Has(field) {
+		<p id={ field + "-error" } role="alert" class="mt-1 text-sm text-destructive">{ errs[field] }</p>
+	}
+}
+
+templ LoginForm(errs FieldErrors) {
+	<div id="login-form" class="flex flex-col gap-6">
+		if len(errs) > 0 {
+			@alert.Alert(alert.Props{Variant: alert.VariantDestructive, Attributes: templ.Attributes{"aria-live": "polite"}}) {
+				<p>Periksa kembali isian berikut:</p>
+				<ul class="list-disc pl-5">
+					for _, message := range errs {
+						<li>{ message }</li>
+					}
+				</ul>
+			}
+		}
+		@card.Card() {
+			@card.Header(card.HeaderProps{Class: "text-center"}) {
+				@card.Title(card.TitleProps{Class: "text-xl"}) {
+					Masuk
+				}
+				@card.Description() {
+					Masuk dengan NIY dan password yang diberikan lembaga.
+				}
+			}
+			@card.Content() {
+				<!-- shortcut: native POST until the htmx layer is bundled locally -->
+				<form method="post" action="/login">
+					@field.Group() {
+						@field.Field() {
+							@field.Label(field.LabelProps{For: "niy"}) {
+								NIY
+							}
+							@input.Input(input.Props{
+								ID:          "niy",
+								Name:        "niy",
+								Placeholder: "Masukkan NIY",
+								Required:    true,
+								Attributes:  AriaFor(errs, "niy"),
+							})
+							@fieldError(errs, "niy")
+						}
+						@field.Field() {
+							@field.Label(field.LabelProps{For: "password"}) {
+								Password
+							}
+							@input.Input(input.Props{
+								ID:         "password",
+								Name:       "password",
+								Type:       "password",
+								Required:   true,
+								Attributes: AriaFor(errs, "password"),
+							})
+							@fieldError(errs, "password")
+						}
+						@field.Field() {
+							@button.Button(button.Props{Type: button.TypeSubmit}) {
+								Masuk
+							}
+							@field.Description(field.DescriptionProps{Class: "text-center"}) {
+								Belum punya akun? Hubungi admin lembaga.
+							}
+						}
+					}
+				</form>
+				<div id="login-feedback"></div>
+			}
+		}
+	</div>
+}

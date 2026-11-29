@@ -1,0 +1,18 @@
+{
+  "$schema": "https://shadcn-templ.com/schema/components.json",
+  "style": "base-sera",
+  "tailwind": {
+    "css": "styles/globals.css",
+    "baseColor": "mist",
+    "cssVariables": true
+  },
+  "rtl": false,
+  "iconLibrary": "lucide",
+  "menuColor": "inverted-translucent",
+  "menuAccent": "subtle",
+  "aliases": {
+    "components": "postren/packages/ui/components",
+    "utils": "postren/packages/ui/utils",
+    "ui": "postren/packages/ui/components"
+  }
+}
