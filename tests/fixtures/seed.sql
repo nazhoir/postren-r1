@@ -76,7 +76,13 @@ INSERT INTO position_permission (id, foundation_id, position_id, action, scope, 
   ('01a22499-f862-7062-a233-000000000003', '01a22499-f801-7001-8188-939ea9b4bfca', '01a22499-f806-7006-8641-4c57626d7883', 'payment:record', 'institution', 'allow', now()),
   ('01a22499-f863-7063-a344-000000000004', '01a22499-f801-7001-8188-939ea9b4bfca', '01a22499-f807-7007-8766-717c87929da8', 'attendance:record', 'classroom', 'allow', now()),
   ('01a22499-f864-7064-a455-000000000005', '01a22499-f801-7001-8188-939ea9b4bfca', '01a22499-f808-7008-888b-96a1acb7c2cd', 'student:read', 'self', 'allow', now()),
-  ('01a22499-f865-7065-a566-000000000006', '01a22499-f801-7001-8188-939ea9b4bfca', '01a22499-f808-7008-888b-96a1acb7c2cd', 'payment:record', 'institution', 'deny', now())
+  ('01a22499-f865-7065-a566-000000000006', '01a22499-f801-7001-8188-939ea9b4bfca', '01a22499-f808-7008-888b-96a1acb7c2cd', 'payment:record', 'institution', 'deny', now()),
+  -- R1 web routes: the seeded Admin Yayasan (Foundation Admin) and Staf/TU
+  -- (Institution Head) need explicit granular grants after TASK-013 RBAC.
+  ('01a22499-f869-7069-a011-00000000000a', '01a22499-f801-7001-8188-939ea9b4bfca', '01a22499-f804-7004-84f7-020d18232e39', 'institution:manage', 'foundation', 'allow', now()),
+  ('01a22499-f86a-706a-a022-00000000000b', '01a22499-f801-7001-8188-939ea9b4bfca', '01a22499-f804-7004-84f7-020d18232e39', 'position:manage', 'foundation', 'allow', now()),
+  ('01a22499-f86b-706b-a033-00000000000c', '01a22499-f801-7001-8188-939ea9b4bfca', '01a22499-f805-7005-851c-27323d48535e', 'institution:manage', 'foundation', 'allow', now()),
+  ('01a22499-f86c-706c-a044-00000000000d', '01a22499-f801-7001-8188-939ea9b4bfca', '01a22499-f805-7005-851c-27323d48535e', 'position:manage', 'foundation', 'allow', now())
 ON CONFLICT DO NOTHING;
 
 INSERT INTO academic_year (id, foundation_id, institution_id, name, active, updated_at) VALUES
