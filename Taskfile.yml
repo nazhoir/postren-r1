@@ -74,6 +74,11 @@ tasks:
         done
         echo "no secret-like values found"
 
+  check:load:
+    desc: Run k6 smoke load test (50 RPS, 200 VU) against BASE_URL
+    cmds:
+      - k6 run scripts/loadtest/k6-smoke.js
+
   migrate:up:
     desc: Apply reviewed SQL migrations (PL-037) using the explicit migrate profile
     cmds:
