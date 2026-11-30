@@ -55,6 +55,23 @@ Tanpa `E2E_CLAIM_*`: 36 PASS, 4 SKIP credential-gated, 0 FAIL dari 40 instance d
 Dengan kredensial klaim, alur klaim dan responsif juga PASS di 4 browser. Empat SKIP credential-gated
 bukan kegagalan dan tidak dihapus dengan mengarang kredensial.
 
+## Verifikasi ulang 30 November 2026
+
+Setelah penambahan rute `/app/mfa/*`, `/app/platform/impersonate`, `/app/files*`, dan field opsional `mfa_code` pada form login, suite dijalankan ulang:
+
+```
+$env:E2E_BASE_URL='http://pilot.localhost:8090'
+$env:E2E_NIY='20260021'; $env:E2E_PASSWORD='E2EPassword123'
+
+npx playwright test --reporter=list        # workers=2 → 19 PASS, 4 SKIP, 1 flaky, 16 FAIL
+npx playwright test --project=chromium --workers=1 --reporter=list
+                                            # 5 PASS, 1 SKIP, 4 FAIL (2.1m)
+```
+
+16 FAIL pada run pertama berasal dari `ratelimit.Login()` (10 POST `/login` per IP per menit) karena 2 worker × 4 project mengirim lebih dari 10 login bersamaan. Dengan `--workers=1`, alur login berhasil (`POST /login` 303 → `/dashboard`) dan gagal tersisa 4 spesifik: `UAT-GRU-02`, `SCR-01`, `UAT-ADM-02`, `UAT-STF-02`.
+
+Contoh kegagalan `SCR-01`: spec mengharapkan `dashboard-empty` bila tidak ada `dashboard-metric`, tetapi elemen itu tidak ditemukan di UI live. Kegagalan `UAT-STF-02` serupa pada selector `student-institution-filter`. Ini adalah drift selector spec terhadap UI yang sudah berubah, bukan kegagalan rute baru—perubahan terakhir hanya menyentuh `/app/*` dan form login. Perbaikan spec E2E belum dilakukan.
+
 ## Batasan
 
 - WebKit adalah engine Playwright, bukan Safari/iOS nyata. Pengujian Safari/iOS/macOS tetap manual sesuai `uat-plan.md`.
