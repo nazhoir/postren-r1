@@ -43,13 +43,55 @@ func (r *AccountRepository) FindByNIY(ctx context.Context, niy string) (*domain.
 			SELECT a.id, a.account_id, a.provider_id, a.user_id, a.foundation_id,
 			       a.password, a.must_change_password, a.two_fa_enabled, a.failed_attempts,
 			       a.first_failure_at, a.locked_until, a.claimed_at, a.status,
-			       u.niy, u.email, u.role
+			       u.niy, u.email, u.email_verified, u.role
 			FROM account a JOIN "user" u ON u.id = a.user_id
 			WHERE u.niy = $1 AND a.deleted_at IS NULL AND u.deleted_at IS NULL
 			  AND a.provider_id = 'credential'`, niy).
 			Scan(&login.ID, &login.AccountID, &login.ProviderID, &login.UserID, &login.FoundationID,
 				&login.PasswordHash, &login.MustChangePassword, &login.TwoFAEnabled, &login.FailedAttempts,
-				&firstFailure, &locked, &claimed, &login.Status, &login.NIY, &login.Email, &role)
+				&firstFailure, &locked, &claimed, &login.Status, &login.NIY, &login.Email, &login.EmailVerified, &role)
+		if err != nil {
+			return err
+		}
+		if firstFailure.Valid {
+			login.FirstFailureAt = &firstFailure.Time
+		}
+		if locked.Valid {
+			login.LockedUntil = &locked.Time
+		}
+		if claimed.Valid {
+			login.ClaimedAt = &claimed.Time
+		}
+		if role.Valid {
+			login.Role = role.String
+		}
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	return &login, err
+}
+
+func (r *AccountRepository) FindByUserID(ctx context.Context, userID string) (*domain.LoginAccount, error) {
+	var login domain.LoginAccount
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		var firstFailure, locked, claimed sql.NullTime
+		var role sql.NullString
+		err := tx.QueryRow(ctx, `
+			SELECT a.id, a.account_id, a.provider_id, a.user_id, a.foundation_id,
+			       a.password, a.must_change_password, a.two_fa_enabled, a.failed_attempts,
+			       a.first_failure_at, a.locked_until, a.claimed_at, a.status,
+			       u.niy, u.email, u.email_verified, u.role
+			FROM account a JOIN "user" u ON u.id = a.user_id
+			WHERE u.id = $1 AND a.deleted_at IS NULL AND u.deleted_at IS NULL
+			  AND a.provider_id = 'credential'`, userID).
+			Scan(&login.ID, &login.AccountID, &login.ProviderID, &login.UserID, &login.FoundationID,
+				&login.PasswordHash, &login.MustChangePassword, &login.TwoFAEnabled, &login.FailedAttempts,
+				&firstFailure, &locked, &claimed, &login.Status, &login.NIY, &login.Email, &login.EmailVerified, &role)
 		if err != nil {
 			return err
 		}

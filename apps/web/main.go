@@ -349,7 +349,11 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 	credentialRepo := postgres.NewCredentialRepository(pool)
 	sessionRepo := postgres.NewSessionRepository(pool)
 	mfaService := application.NewMFAService(postgres.NewMFARepository(pool, protector), security.TOTP{}, time.Now)
-	authService := application.NewAuthService(credentialRepo, sessionRepo, notifier, time.Now).WithMFA(mfaService)
+	challengeService := application.NewAuthChallengeService(
+		postgres.NewAuthChallengeRepository(pool, protector), mfaService, notifier, time.Now,
+	)
+	authService := application.NewAuthService(credentialRepo, sessionRepo, notifier, time.Now).
+		WithMFA(mfaService).WithChallenges(challengeService)
 	var fileStore api.FileStore
 	if s3cfg, err := storage.ConfigFromEnv(); err != nil {
 		slog.Info("file_store_disabled", "reason", err.Error())
@@ -375,6 +379,7 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 		Consent:       consentService,
 		Users:         userService,
 		Auth:          authService,
+		Challenges:    challengeService,
 		Claim:         claimService,
 		Family:        familyService,
 		Tokens:        application.NewTokenService(postgres.NewTokenRepository(pool), time.Now),
@@ -813,20 +818,124 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return renderTempl(c, pages.LoginFeedback(generic))
 		}
-		token, err := d.Auth.LoginWithMFA(tctx, niy, password, c.FormValue("mfa_code"))
+		outcome, err := d.Auth.LoginWithChallenge(tctx, niy, password)
 		switch {
-		case errors.Is(err, application.ErrMFARequired):
-			return renderTempl(c, pages.LoginFeedback("Masukkan kode autentikasi (MFA) untuk akun ini."))
-		case errors.Is(err, application.ErrPasswordChangeRequired):
-			c.Cookie(webauth.NewSessionCookie(token, secureCookies))
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/change-password?niy=" + url.QueryEscape(niy))
-		case errors.Is(err, application.ErrInvalidCredentials), errors.Is(err, application.ErrAccountLocked):
-			return renderTempl(c, pages.LoginFeedback(generic))
-		case err != nil:
+		case errors.Is(err, application.ErrChallengeEmailUnverified):
+			return renderTempl(c, pages.LoginFeedback("Email administrator belum terverifikasi. Hubungi operator untuk memverifikasi email sebelum login."))
+		case errors.Is(err, application.ErrMFARequired), errors.Is(err, application.ErrInvalidCredentials), errors.Is(err, application.ErrAccountLocked), err != nil:
 			return renderTempl(c, pages.LoginFeedback(generic))
 		}
-		c.Cookie(webauth.NewSessionCookie(token, secureCookies))
+		if outcome.ChallengeToken != "" {
+			c.Cookie(&fiber.Cookie{
+				Name: "mfa_challenge", Value: outcome.ChallengeToken, Path: "/",
+				HTTPOnly: true, Secure: secureCookies, SameSite: "Strict", MaxAge: 300,
+			})
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/mfa/verify")
+		}
+		c.Cookie(webauth.NewSessionCookie(outcome.SessionToken, secureCookies))
+		if outcome.MustChangePassword {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/change-password?niy=" + url.QueryEscape(niy))
+		}
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/dashboard")
+	})
+
+	app.Get("/mfa/verify", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
+		token := c.Cookies("mfa_challenge")
+		if token == "" {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		tctx, err := tenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		method := d.Challenges.Method(tctx, tenantID(tctx), token)
+		return renderTempl(c, pages.MFAVerify(pages.MFAVerifyData{
+			Method: method, Expiry: "Kode berlaku selama 5 menit.",
+		}))
+	})
+
+	app.Post("/mfa/verify", ratelimit.Login(), webauth.RequireCSRF, func(c fiber.Ctx) error {
+		token := c.Cookies("mfa_challenge")
+		if token == "" || d == nil || d.Challenges == nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		tctx, err := tenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		userID, err := d.Challenges.Verify(tctx, tenantID(tctx), token, c.FormValue("code"))
+		if err != nil {
+			method := "email_otp"
+			return renderTempl(c, pages.MFAVerify(pages.MFAVerifyData{
+				Method: method, Message: "Kode tidak valid, kedaluwarsa, atau terlalu banyak percobaan.",
+				Expiry: "Kode berlaku selama 5 menit.",
+			}))
+		}
+		sessionToken, err := d.Auth.CompleteLogin(tctx, userID)
+		if err != nil && !errors.Is(err, application.ErrPasswordChangeRequired) {
+			return renderTempl(c, pages.MFAVerify(pages.MFAVerifyData{
+				Method: "totp", Message: "Verifikasi berhasil tetapi sesi gagal dibuat.",
+			}))
+		}
+		c.Cookie(&fiber.Cookie{Name: "mfa_challenge", Value: "", Path: "/", MaxAge: -1, HTTPOnly: true, Secure: secureCookies, SameSite: "Strict"})
+		c.Cookie(webauth.NewSessionCookie(sessionToken, secureCookies))
+		if errors.Is(err, application.ErrPasswordChangeRequired) {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/change-password")
+		}
+		return c.Redirect().Status(fiber.StatusSeeOther).To("/dashboard")
+	})
+
+	app.Post("/mfa/resend", ratelimit.Login(), webauth.RequireCSRF, func(c fiber.Ctx) error {
+		token := c.Cookies("mfa_challenge")
+		if token == "" || d == nil || d.Challenges == nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		tctx, err := tenantContext(c, d)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		challenge, err := d.Challenges.Details(tctx, tenantID(tctx), token)
+		if err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		message := "Kode baru telah dikirim."
+		if err := d.Challenges.Resend(tctx, tenantID(tctx), token, challenge.NIY, challenge.Email); err != nil {
+			message = "Kirim ulang belum tersedia. Tunggu sebentar sebelum mencoba lagi."
+		}
+		return renderTempl(c, pages.MFAVerify(pages.MFAVerifyData{
+			Method: "email_otp", Message: message, Cooldown: "Pengiriman ulang dapat dilakukan setiap 60 detik.",
+			Expiry: "Kode berlaku selama 5 menit.",
+		}))
+	})
+
+	app.Get("/settings/security", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
+		if _, _, err := sessionTenantContext(c, d); err != nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		return renderTempl(c, pages.SecuritySettings("", "", ""))
+	})
+
+	app.Post("/settings/security/enroll", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, userID, err := sessionTenantContext(c, d)
+		if err != nil || d.MFA == nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		secret, uri, err := d.MFA.Enroll(tctx, tenantID(tctx), userID, "Postren", userID)
+		if err != nil {
+			return renderTempl(c, pages.SecuritySettings("", "", "Pendaftaran MFA gagal."))
+		}
+		return renderTempl(c, pages.SecuritySettings(secret, uri, ""))
+	})
+
+	app.Post("/settings/security/confirm", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, userID, err := sessionTenantContext(c, d)
+		if err != nil || d.MFA == nil {
+			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		}
+		if err := d.MFA.Confirm(tctx, tenantID(tctx), userID, c.FormValue("code")); err != nil {
+			return renderTempl(c, pages.SecuritySettings("", "", "Kode tidak valid. Coba lagi."))
+		}
+		return renderTempl(c, pages.SecuritySettings("", "", "MFA berhasil diaktifkan."))
 	})
 
 	// Q8: Browser-session API token issuance lives outside /api/v1 behind
@@ -985,6 +1094,11 @@ func renderTempl(c fiber.Ctx, component templ.Component) error {
 
 // tenantContext resolves the request host to a foundation id. The id lives in
 // context only, never in a request body, so repositories can enforce RLS.
+func tenantID(ctx context.Context) string {
+	id, _ := domain.TenantFromContext(ctx)
+	return id
+}
+
 func tenantContext(c fiber.Ctx, d *api.Deps) (context.Context, error) {
 	if d == nil || d.Organizations == nil {
 		return nil, fmt.Errorf("organization service is not configured")

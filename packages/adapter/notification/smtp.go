@@ -47,7 +47,7 @@ func (n *SMTPNotifier) SendOTP(ctx context.Context, niy, email, code string) err
 	}
 	var msg strings.Builder
 	fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: Kode OTP Postren\r\n\r\n", n.cfg.From, email)
-	fmt.Fprintf(&msg, "NIY: %s\r\nKode OTP: %s\r\nBerlaku 15 menit.\r\n", niy, code)
+	fmt.Fprintf(&msg, "NIY: %s\r\nKode OTP: %s\r\nSegera masukkan kode ini untuk melanjutkan. Jangan bagikan kode ini.\r\n", niy, code)
 
 	var auth smtp.Auth
 	if n.cfg.User != "" {
