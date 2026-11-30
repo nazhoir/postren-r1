@@ -21,6 +21,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/static"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"postren/apps/web/assets"
@@ -104,35 +105,31 @@ func (d webhookOutboxDeliverer) Deliver(ctx context.Context, foundationID, _ str
 	return d.service.DeliverToFoundation(domain.WithTenant(ctx, foundationID), foundationID, eventType, payload)
 }
 
-// requirePlatformAdmin resolves the actor from the session cookie, never from
-// the request body. It returns the tenant-scoped context and foundation ID.
+// requirePlatformAdmin resolves the actor from the session cookie and verified
+// active_foundation context, never from the request body.
 func requirePlatformAdmin(c fiber.Ctx, d *api.Deps) (context.Context, string, string, bool) {
 	if d == nil || d.Sessions == nil || d.Roles == nil || d.Organizations == nil {
 		_ = observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "platform services unavailable")
 		return nil, "", "", false
 	}
-	token := c.Cookies("session_id")
-	if token == "" {
+	if c.Cookies("session_id") == "" {
 		_ = observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session authentication required")
 		return nil, "", "", false
 	}
-	subdomain, err := tenant.FromHost(c.Hostname())
-	if err != nil {
-		_ = observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+	ctx, userID, err := sessionTenantContext(c, d)
+	if errors.Is(err, domain.ErrForbidden) {
+		_ = observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "active foundation context is unauthorized or invalid")
 		return nil, "", "", false
 	}
-	foundation, err := d.Organizations.ResolveFoundation(c.Context(), subdomain)
 	if err != nil {
-		_ = observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
-		return nil, "", "", false
-	}
-	ctx := domain.WithTenant(c.Context(), foundation.ID)
-	userID, err := d.Sessions.Get(ctx, token)
-	if err != nil || userID == "" {
 		_ = observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session invalid")
 		return nil, "", "", false
 	}
 	role, err := d.Roles.FindRoleByID(ctx, userID)
+	if errors.Is(err, domain.ErrNotFound) {
+		_ = observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "platform admin role required")
+		return nil, "", "", false
+	}
 	if err != nil {
 		_ = observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "role lookup failed")
 		return nil, "", "", false
@@ -141,7 +138,7 @@ func requirePlatformAdmin(c fiber.Ctx, d *api.Deps) (context.Context, string, st
 		_ = observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "platform admin role required")
 		return nil, "", "", false
 	}
-	return ctx, userID, foundation.ID, true
+	return ctx, userID, tenantID(ctx), true
 }
 
 type poolReadiness struct {
@@ -426,8 +423,12 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	app.Get("/", func(c fiber.Ctx) error {
 		if cfg.AppEnv == "production" {
 			if d != nil {
-				if _, _, err := sessionTenantContext(c, d); err == nil {
+				_, _, err := resolveSessionTenant(c, d, secureCookies)
+				if err == nil {
 					return c.Redirect().Status(fiber.StatusFound).To("/dashboard")
+				}
+				if errors.Is(err, domain.ErrForbidden) {
+					return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "active foundation context is unauthorized or invalid")
 				}
 			}
 			return c.Redirect().Status(fiber.StatusFound).To("/login")
@@ -453,7 +454,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			data.ErrorMessage = "Layanan klaim belum tersedia."
 			return renderTempl(c, pages.Claim(data))
 		}
-		tctx, err := tenantContext(c, d)
+		tctx, err := hostTenantContext(c, d)
 		if err != nil {
 			data.ErrorMessage = "Klaim tidak dapat diproses sekarang."
 			return renderTempl(c, pages.Claim(data))
@@ -467,8 +468,8 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 	})
 	app.Get("/change-password", func(c fiber.Ctx) error {
-		if _, _, err := sessionTenantContext(c, d); err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		if _, _, err := resolveSessionTenant(c, d, secureCookies); err != nil {
+			return authRedirectOrForbidden(c, err)
 		}
 		return renderTempl(c, pages.ChangePassword(c.Query("niy"), nil))
 	})
@@ -491,9 +492,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			errs["form"] = "Layanan autentikasi belum tersedia."
 			return renderErrors()
 		}
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		owner, err := d.Users.FindByNIY(tctx, niy)
 		if err != nil || owner.ID != userID {
@@ -513,9 +514,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 	app.Get("/dashboard", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		data := pages.DashboardData{}
-		tctx, _, err := sessionTenantContext(c, d)
+		tctx, _, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		if d.Organizations == nil || d.Users == nil {
 			data.ErrorMessage = "Ringkasan yayasan belum tersedia."
@@ -548,9 +549,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 	app.Get("/siswa", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		data := pages.SiswaData{}
-		tctx, _, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		if d.Users == nil || d.Organizations == nil {
 			data.ErrorMessage = "Daftar siswa belum tersedia."
@@ -569,17 +570,15 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 				}
 				data.Students = append(data.Students, student)
 			}
-			if token := c.Cookies("session_id"); token != "" && d.Sessions != nil && d.Family != nil {
-				if guardianID, getErr := d.Sessions.Get(tctx, token); getErr == nil {
-					links, linkErr := d.Family.ListChildren(tctx, guardianID)
-					if linkErr != nil {
-						data.ErrorMessage = "Relasi wali gagal dimuat."
-					}
-					for _, link := range links {
-						data.Guardians = append(data.Guardians, pages.SiswaGuardian{
-							StudentID: link.StudentUserID, Name: names[link.StudentUserID], Relation: link.Relationship,
-						})
-					}
+			if d.Family != nil && userID != "" {
+				links, linkErr := d.Family.ListChildren(tctx, userID)
+				if linkErr != nil {
+					data.ErrorMessage = "Relasi wali gagal dimuat."
+				}
+				for _, link := range links {
+					data.Guardians = append(data.Guardians, pages.SiswaGuardian{
+						StudentID: link.StudentUserID, Name: names[link.StudentUserID], Relation: link.Relationship,
+					})
 				}
 			}
 		}
@@ -600,9 +599,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return renderTempl(c, pages.Siswa(data))
 	})
 	app.Get("/institutions", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
-		tctx, _, err := sessionTenantContext(c, d)
+		tctx, _, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		data := institutionsPageData(tctx, d)
 		if consumeFlash(c, "/institutions", secureCookies) == "saved" {
@@ -611,9 +610,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return renderTempl(c, pages.Institutions(data))
 	})
 	app.Post("/institutions", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		formKind := c.FormValue("form")
 		action, scope, targetID := "institution:manage", domain.ScopeFoundation, ""
@@ -681,9 +680,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return flashRedirect(c, "/institutions", "saved", "", secureCookies)
 	})
 	app.Post("/institutions/positions", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		if !webPermissionAllowed(tctx, d, userID, "position:manage", domain.ScopeFoundation, "", domain.RolePlatformAdmin, domain.RoleStaff) {
 			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah jabatan")
@@ -695,9 +694,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return createPosition(tctx, c, d, c.FormValue("name"), origin, secureCookies)
 	})
 	app.Post("/institutions/academic-years", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		if !webPermissionAllowed(tctx, d, userID, "academic:manage", domain.ScopeInstitution, strings.TrimSpace(c.FormValue("institution_id")), domain.RolePlatformAdmin, domain.RoleStaff) {
 			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah tahun ajaran")
@@ -705,9 +704,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return createAcademicYear(tctx, c, d, c.FormValue("institution_id"), c.FormValue("name"), secureCookies)
 	})
 	app.Get("/staff", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
-		tctx, _, err := sessionTenantContext(c, d)
+		tctx, _, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		data := staffPageData(tctx, d)
 		if consumeFlash(c, "/staff", secureCookies) == "saved" {
@@ -716,9 +715,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return renderTempl(c, pages.Staff(data))
 	})
 	app.Post("/staff", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		if !webPermissionAllowed(tctx, d, userID, "position:manage", domain.ScopeFoundation, "", domain.RolePlatformAdmin, domain.RoleStaff) {
 			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah staf")
@@ -730,9 +729,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return createPosition(tctx, c, d, name, "/staff", secureCookies)
 	})
 	app.Get("/settings/privacy", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		data := privacyPageData(tctx, d, userID)
 		if consumeFlash(c, "/settings/privacy", secureCookies) == "saved" {
@@ -741,23 +740,23 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return renderTempl(c, pages.Privacy(data))
 	})
 	app.Post("/settings/privacy", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		return applyConsentForm(tctx, c, d, userID, secureCookies)
 	})
 	app.Post("/settings/privacy/consent", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		return applyConsentDecision(tctx, c, d, userID, c.FormValue("purpose"), c.FormValue("decision"), c.FormValue("reason"), secureCookies)
 	})
 	app.Get("/attendance", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
-		tctx, _, err := sessionTenantContext(c, d)
+		tctx, _, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		data := attendancePageData(tctx, d, c.Query("institution_id"), c.Query("date"))
 		switch consumeFlash(c, "/attendance", secureCookies) {
@@ -769,9 +768,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return renderTempl(c, pages.Attendance(data))
 	})
 	app.Post("/attendance", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+			return authRedirectOrForbidden(c, err)
 		}
 		if !webPermissionAllowed(tctx, d, userID, "attendance:record", domain.ScopeClassroom, "", domain.RoleStaff, domain.RoleTeacher) {
 			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mencatat absensi")
@@ -811,21 +810,80 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		return flashRedirect(c, "/attendance", "saved", "", secureCookies)
 	})
 	app.Post("/app/tenant-switch", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		if d == nil || d.Organizations == nil {
+		if d == nil || d.Organizations == nil || d.Sessions == nil || d.Users == nil {
 			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "tenant service is not configured")
 		}
-		tctx, err := tenantContext(c, d)
-		if err != nil {
-			return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+		token := c.Cookies("session_id")
+		if token == "" {
+			return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session authentication required")
 		}
-		subdomain := strings.TrimSpace(c.FormValue("foundation"))
-		if subdomain == "" {
+		targetInput := strings.TrimSpace(c.FormValue("foundation_id"))
+		if targetInput == "" {
+			targetInput = strings.TrimSpace(c.FormValue("foundation"))
+		}
+		if targetInput == "" {
 			return observability.WriteError(c, fiber.StatusBadRequest, "INVALID_REQUEST", "foundation is required")
 		}
-		if _, err := d.Organizations.ResolveFoundation(tctx, subdomain); err != nil {
+
+		var targetFoundation *domain.Foundation
+		var resolveErr error
+		if _, parseErr := uuid.Parse(targetInput); parseErr == nil {
+			targetFoundation, resolveErr = d.Organizations.ResolveFoundationByID(c.Context(), targetInput)
+		} else {
+			targetFoundation, resolveErr = d.Organizations.ResolveFoundation(c.Context(), targetInput)
+		}
+		if resolveErr != nil || targetFoundation == nil {
 			return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 		}
-		c.Cookie(&fiber.Cookie{Name: "active_foundation", Value: subdomain, Path: "/", HTTPOnly: true, Secure: secureCookies, SameSite: "Strict"})
+
+		var callerCtx context.Context
+		var userID string
+		if hostCtx, hostErr := hostTenantContext(c, d); hostErr == nil {
+			if uid, getErr := d.Sessions.Get(hostCtx, token); getErr == nil && uid != "" {
+				callerCtx = hostCtx
+				userID = uid
+			}
+		}
+		if userID == "" {
+			if activeID := strings.TrimSpace(c.Cookies("active_foundation")); activeID != "" {
+				if _, parseErr := uuid.Parse(activeID); parseErr == nil {
+					if af, afErr := d.Organizations.ResolveFoundationByID(c.Context(), activeID); afErr == nil {
+						afCtx := domain.WithTenant(c.Context(), af.ID)
+						if uid, getErr := d.Sessions.Get(afCtx, token); getErr == nil && uid != "" {
+							callerCtx = afCtx
+							userID = uid
+						}
+					}
+				}
+			}
+		}
+		targetCtx := domain.WithTenant(c.Context(), targetFoundation.ID)
+		if userID == "" {
+			if uid, getErr := d.Sessions.Get(targetCtx, token); getErr == nil && uid != "" {
+				callerCtx = targetCtx
+				userID = uid
+			}
+		}
+		if userID == "" {
+			return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session invalid")
+		}
+
+		allowed, err := d.Users.HasActiveMembership(targetCtx, userID)
+		if err != nil || !allowed {
+			if d.Audit != nil && callerCtx != nil {
+				if callerFID := tenantID(callerCtx); callerFID != "" {
+					_ = d.Audit.Record(callerCtx, callerFID, userID, "tenant.switch_denied", "foundation", targetFoundation.ID,
+						"membership check failed", nil, map[string]any{"target_foundation_id": targetFoundation.ID})
+				}
+			}
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "user is not an active member of target foundation")
+		}
+
+		c.Cookie(webauth.NewActiveFoundationCookie(targetFoundation.ID, secureCookies))
+		if d.Audit != nil {
+			_ = d.Audit.Record(targetCtx, targetFoundation.ID, userID, "tenant.switch", "foundation", targetFoundation.ID,
+				"active foundation switched", nil, map[string]any{"foundation_id": targetFoundation.ID, "subdomain": targetFoundation.Subdomain})
+		}
 		return c.Redirect().Status(fiber.StatusSeeOther).To("/dashboard")
 	})
 	app.Post("/login", ratelimit.Login(), func(c fiber.Ctx) error {
@@ -839,7 +897,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if d == nil || d.Auth == nil || d.Sessions == nil {
 			return renderTempl(c, pages.LoginFeedback("Layanan autentikasi belum tersedia."))
 		}
-		tctx, err := tenantContext(c, d)
+		tctx, err := hostTenantContext(c, d)
 		if err != nil {
 			return renderTempl(c, pages.LoginFeedback(generic))
 		}
@@ -857,6 +915,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			})
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/mfa/verify")
 		}
+		c.Cookie(webauth.ClearActiveFoundationCookie(secureCookies))
 		c.Cookie(webauth.NewSessionCookie(outcome.SessionToken, secureCookies))
 		if outcome.MustChangePassword {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/change-password?niy=" + url.QueryEscape(niy))
@@ -869,7 +928,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if token == "" {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		tctx, err := tenantContext(c, d)
+		tctx, err := hostTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
@@ -884,7 +943,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if token == "" || d == nil || d.Challenges == nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		tctx, err := tenantContext(c, d)
+		tctx, err := hostTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
@@ -903,6 +962,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			}))
 		}
 		c.Cookie(&fiber.Cookie{Name: "mfa_challenge", Value: "", Path: "/", MaxAge: -1, HTTPOnly: true, Secure: secureCookies, SameSite: "Strict"})
+		c.Cookie(webauth.ClearActiveFoundationCookie(secureCookies))
 		c.Cookie(webauth.NewSessionCookie(sessionToken, secureCookies))
 		if errors.Is(err, application.ErrPasswordChangeRequired) {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/change-password")
@@ -915,7 +975,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if token == "" || d == nil || d.Challenges == nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		tctx, err := tenantContext(c, d)
+		tctx, err := hostTenantContext(c, d)
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
@@ -934,14 +994,17 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 
 	app.Get("/settings/security", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
-		if _, _, err := sessionTenantContext(c, d); err != nil {
-			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+		if _, _, err := resolveSessionTenant(c, d, secureCookies); err != nil {
+			return authRedirectOrForbidden(c, err)
 		}
 		return renderTempl(c, pages.SecuritySettings("", "", ""))
 	})
 
 	app.Post("/settings/security/enroll", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
+		if errors.Is(err, domain.ErrForbidden) {
+			return authRedirectOrForbidden(c, err)
+		}
 		if err != nil || d.MFA == nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
@@ -953,7 +1016,10 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 
 	app.Post("/settings/security/confirm", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		tctx, userID, err := sessionTenantContext(c, d)
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
+		if errors.Is(err, domain.ErrForbidden) {
+			return authRedirectOrForbidden(c, err)
+		}
 		if err != nil || d.MFA == nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
@@ -970,25 +1036,18 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if d == nil || d.Organizations == nil || d.Sessions == nil || d.Tokens == nil {
 			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "token service is not configured")
 		}
-		sessionToken := c.Cookies("session_id")
-		if sessionToken == "" {
+		if c.Cookies("session_id") == "" {
 			return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session authentication required")
 		}
-		subdomain, err := tenant.FromHost(c.Hostname())
-		if err != nil {
-			return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+		ctx, userID, err := resolveSessionTenant(c, d, secureCookies)
+		if errors.Is(err, domain.ErrForbidden) {
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "active foundation context is unauthorized or invalid")
 		}
-		foundation, err := d.Organizations.ResolveFoundation(c.Context(), subdomain)
-		if err != nil {
-			return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
-		}
-		ctx := domain.WithTenant(c.Context(), foundation.ID)
-		userID, err := d.Sessions.Get(ctx, sessionToken)
 		if err != nil || userID == "" {
 			return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session invalid")
 		}
 		const ttl = time.Hour
-		raw, meta, err := d.Tokens.Issue(ctx, userID, foundation.ID, ttl)
+		raw, meta, err := d.Tokens.Issue(ctx, userID, tenantID(ctx), ttl)
 		if err != nil {
 			return observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "token issue failed")
 		}
@@ -1055,7 +1114,10 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 
 	app.Post("/app/files", webauth.RequireCSRF, func(c fiber.Ctx) error {
-		ctx, _, err := sessionTenantContext(c, d)
+		ctx, _, err := resolveSessionTenant(c, d, secureCookies)
+		if errors.Is(err, domain.ErrForbidden) {
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "active foundation context is unauthorized or invalid")
+		}
 		if err != nil {
 			return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session required")
 		}
@@ -1089,7 +1151,10 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 
 	app.Get("/app/files/*", func(c fiber.Ctx) error {
-		ctx, _, err := sessionTenantContext(c, d)
+		ctx, _, err := resolveSessionTenant(c, d, secureCookies)
+		if errors.Is(err, domain.ErrForbidden) {
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "active foundation context is unauthorized or invalid")
+		}
 		if err != nil {
 			return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session required")
 		}
@@ -1124,7 +1189,7 @@ func tenantID(ctx context.Context) string {
 	return id
 }
 
-func tenantContext(c fiber.Ctx, d *api.Deps) (context.Context, error) {
+func hostTenantContext(c fiber.Ctx, d *api.Deps) (context.Context, error) {
 	if d == nil || d.Organizations == nil {
 		return nil, fmt.Errorf("organization service is not configured")
 	}
@@ -1139,14 +1204,26 @@ func tenantContext(c fiber.Ctx, d *api.Deps) (context.Context, error) {
 	return domain.WithTenant(c.Context(), foundation.ID), nil
 }
 
-// sessionTenantContext resolves the tenant, then requires a valid server-side
-// session. Web pages that read tenant data must not rely on the Host header
-// alone.
-func sessionTenantContext(c fiber.Ctx, d *api.Deps) (context.Context, string, error) {
-	tctx, err := tenantContext(c, d)
-	if err != nil {
-		return nil, "", err
+func tenantContext(c fiber.Ctx, d *api.Deps) (context.Context, error) {
+	if c.Cookies("session_id") != "" && strings.TrimSpace(c.Cookies("active_foundation")) != "" {
+		tctx, _, err := resolveSessionTenant(c, d, c.Protocol() == "https")
+		return tctx, err
 	}
+	return hostTenantContext(c, d)
+}
+
+func authRedirectOrForbidden(c fiber.Ctx, err error) error {
+	if errors.Is(err, domain.ErrForbidden) {
+		return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "active foundation context is unauthorized or invalid")
+	}
+	return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
+}
+
+// resolveSessionTenant requires a valid server-side session and honors a
+// verified active_foundation cookie before falling back to Host. Invalid,
+// deleted, or unauthorized active_foundation cookies clear the cookie and fail
+// closed with domain.ErrForbidden.
+func resolveSessionTenant(c fiber.Ctx, d *api.Deps, secureCookies bool) (context.Context, string, error) {
 	if d == nil || d.Sessions == nil {
 		return nil, "", fmt.Errorf("session store is not configured")
 	}
@@ -1154,11 +1231,58 @@ func sessionTenantContext(c fiber.Ctx, d *api.Deps) (context.Context, string, er
 	if token == "" {
 		return nil, "", fmt.Errorf("session required")
 	}
-	userID, err := d.Sessions.Get(tctx, token)
-	if err != nil || userID == "" {
+	activeID := strings.TrimSpace(c.Cookies("active_foundation"))
+	if activeID == "" {
+		tctx, err := hostTenantContext(c, d)
+		if err != nil {
+			return nil, "", err
+		}
+		userID, err := d.Sessions.Get(tctx, token)
+		if err != nil || userID == "" {
+			return nil, "", fmt.Errorf("session invalid")
+		}
+		return domain.WithActor(tctx, userID), userID, nil
+	}
+
+	clearAndForbid := func() (context.Context, string, error) {
+		c.Cookie(webauth.ClearActiveFoundationCookie(secureCookies))
+		return nil, "", domain.ErrForbidden
+	}
+	if _, err := uuid.Parse(activeID); err != nil {
+		return clearAndForbid()
+	}
+	if d.Organizations == nil || d.Users == nil {
+		return clearAndForbid()
+	}
+	targetFoundation, err := d.Organizations.ResolveFoundationByID(c.Context(), activeID)
+	if err != nil || targetFoundation == nil {
+		return clearAndForbid()
+	}
+	targetCtx := domain.WithTenant(c.Context(), targetFoundation.ID)
+
+	var userID string
+	if uid, getErr := d.Sessions.Get(targetCtx, token); getErr == nil && uid != "" {
+		userID = uid
+	} else if hostCtx, hostErr := hostTenantContext(c, d); hostErr == nil {
+		if uid, getErr := d.Sessions.Get(hostCtx, token); getErr == nil && uid != "" {
+			userID = uid
+		}
+	}
+	if userID == "" {
+		c.Cookie(webauth.ClearActiveFoundationCookie(secureCookies))
 		return nil, "", fmt.Errorf("session invalid")
 	}
-	return tctx, userID, nil
+	allowed, err := d.Users.HasActiveMembership(targetCtx, userID)
+	if err != nil || !allowed {
+		return clearAndForbid()
+	}
+	return domain.WithActor(targetCtx, userID), userID, nil
+}
+
+// sessionTenantContext resolves the tenant and authenticated actor using the
+// request protocol for cookie security flags.
+func sessionTenantContext(c fiber.Ctx, d *api.Deps) (context.Context, string, error) {
+	return resolveSessionTenant(c, d, c.Protocol() == "https")
 }
 
 // webRoleAllowed gates tenant writes on the canonical role from the database,

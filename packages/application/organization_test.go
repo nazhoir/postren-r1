@@ -84,3 +84,46 @@ func TestOrganizationService_ListPositions(t *testing.T) {
 		})
 	}
 }
+
+type orgRepoWithID struct {
+	organizationRepoStub
+	byID map[string]*domain.Foundation
+}
+
+func (s *orgRepoWithID) FindFoundationByID(_ context.Context, id string) (*domain.Foundation, error) {
+	f, ok := s.byID[id]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	return f, nil
+}
+
+func TestOrganizationService_ResolveFoundationByID(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var nilSvc *OrganizationService
+	if _, err := nilSvc.ResolveFoundationByID(ctx, "f1"); err == nil {
+		t.Fatal("expected nil service error")
+	}
+
+	withoutReader := NewOrganizationService(&organizationRepoStub{})
+	if _, err := withoutReader.ResolveFoundationByID(ctx, "f1"); err == nil {
+		t.Fatal("expected unsupported error when FoundationIDReader missing")
+	}
+
+	svc := NewOrganizationService(&orgRepoWithID{
+		byID: map[string]*domain.Foundation{
+			"f1": {ID: "f1", Name: "Pilot", Subdomain: "pilot"},
+		},
+	})
+	if _, err := svc.ResolveFoundationByID(ctx, ""); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("empty id err = %v, want ErrNotFound", err)
+	}
+	if _, err := svc.ResolveFoundationByID(ctx, "missing"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("missing id err = %v, want ErrNotFound", err)
+	}
+	got, err := svc.ResolveFoundationByID(ctx, "f1")
+	if err != nil || got.Subdomain != "pilot" {
+		t.Fatalf("ResolveFoundationByID = %+v err=%v", got, err)
+	}
+}

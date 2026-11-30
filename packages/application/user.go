@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,6 +58,11 @@ type roleReader interface {
 	FindRoleByID(ctx context.Context, userID string) (string, error)
 }
 
+// MembershipChecker is optional so existing repository doubles keep satisfying UserRepository.
+type MembershipChecker interface {
+	HasActiveMembership(ctx context.Context, userID string) (bool, error)
+}
+
 // CurrentRole resolves the role of a session user for web authorization.
 func (s *UserService) CurrentRole(ctx context.Context, userID string) (string, error) {
 	reader, ok := s.repo.(roleReader)
@@ -64,6 +70,49 @@ func (s *UserService) CurrentRole(ctx context.Context, userID string) (string, e
 		return "", errors.New("user repository does not support role lookup")
 	}
 	return reader.FindRoleByID(ctx, userID)
+}
+
+// HasActiveMembership verifies userID is an active, non-deleted, unbanned member
+// of the tenant in ctx (and has at least one active assignment if assignment
+// records exist for that user in the foundation).
+func (s *UserService) HasActiveMembership(ctx context.Context, userID string) (bool, error) {
+	if s == nil || s.repo == nil {
+		return false, errors.New("user repository is not configured")
+	}
+	if strings.TrimSpace(userID) == "" {
+		return false, nil
+	}
+	if checker, ok := s.repo.(MembershipChecker); ok {
+		return checker.HasActiveMembership(ctx, userID)
+	}
+	role, err := s.CurrentRole(ctx, userID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !domain.IsCanonicalRole(role) {
+		return false, nil
+	}
+	if lister, ok := s.repo.(AssignmentReader); ok {
+		assignments, listErr := lister.ListActiveAssignments(ctx, userID)
+		if listErr != nil {
+			return false, listErr
+		}
+		if len(assignments) > 0 {
+			return true, nil
+		}
+	} else {
+		_, assignErr := s.repo.FindActiveAssignment(ctx, userID)
+		if assignErr == nil {
+			return true, nil
+		}
+		if !errors.Is(assignErr, domain.ErrNotFound) {
+			return false, assignErr
+		}
+	}
+	return role == domain.RoleStudent || role == domain.RoleGuardian || role == domain.RolePlatformAdmin, nil
 }
 
 func (s *UserService) protectField(foundationID, field, plaintext string) (ciphertext, blindIndex []byte, keyVersion int, err error) {
