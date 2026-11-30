@@ -41,7 +41,7 @@ func NewFamilyService(repo FamilyStore, audit *AuditService, now Clock) *FamilyS
 
 // LinkGuardian validates the relationship and rejects self-links and duplicate
 // links. The store maps the partial unique index violation to ErrConflict.
-func (s *FamilyService) LinkGuardian(ctx context.Context, guardianUserID, studentUserID, relationship string, primary bool) error {
+func (s *FamilyService) LinkGuardian(ctx context.Context, guardianUserID, studentUserID, relationship string, primary, emergencyContact, costBearer bool) error {
 	foundationID, err := domain.TenantFromContext(ctx)
 	if err != nil {
 		return err
@@ -65,6 +65,7 @@ func (s *FamilyService) LinkGuardian(ctx context.Context, guardianUserID, studen
 		ID: id.String(), FoundationID: foundationID,
 		GuardianUserID: guardianUserID, StudentUserID: studentUserID,
 		Relationship: relationship, Primary: primary,
+		EmergencyContact: emergencyContact, CostBearer: costBearer,
 		CreatedAt: s.now(), UpdatedAt: s.now(),
 	}
 	if err := s.repo.Link(ctx, link); err != nil {
