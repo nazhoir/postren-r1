@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/url"
@@ -37,6 +38,7 @@ import (
 	"postren/packages/domain"
 	"postren/packages/infrastructure/persistence/postgres"
 	"postren/packages/infrastructure/security"
+	"postren/packages/infrastructure/storage"
 	"postren/packages/infrastructure/worker"
 	"postren/packages/observability"
 	"postren/packages/ui/components/icon"
@@ -100,6 +102,46 @@ func (d webhookOutboxDeliverer) Deliver(ctx context.Context, foundationID, _ str
 		return fmt.Errorf("webhook service is not configured")
 	}
 	return d.service.DeliverToFoundation(domain.WithTenant(ctx, foundationID), foundationID, eventType, payload)
+}
+
+// requirePlatformAdmin resolves the actor from the session cookie, never from
+// the request body. It returns the tenant-scoped context and foundation ID.
+func requirePlatformAdmin(c fiber.Ctx, d *api.Deps) (context.Context, string, string, bool) {
+	if d == nil || d.Sessions == nil || d.Roles == nil || d.Organizations == nil {
+		_ = observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "platform services unavailable")
+		return nil, "", "", false
+	}
+	token := c.Cookies("session_id")
+	if token == "" {
+		_ = observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session authentication required")
+		return nil, "", "", false
+	}
+	subdomain, err := tenant.FromHost(c.Hostname())
+	if err != nil {
+		_ = observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+		return nil, "", "", false
+	}
+	foundation, err := d.Organizations.ResolveFoundation(c.Context(), subdomain)
+	if err != nil {
+		_ = observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+		return nil, "", "", false
+	}
+	ctx := domain.WithTenant(c.Context(), foundation.ID)
+	userID, err := d.Sessions.Get(ctx, token)
+	if err != nil || userID == "" {
+		_ = observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session invalid")
+		return nil, "", "", false
+	}
+	role, err := d.Roles.FindRoleByID(ctx, userID)
+	if err != nil {
+		_ = observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "role lookup failed")
+		return nil, "", "", false
+	}
+	if role != domain.RolePlatformAdmin {
+		_ = observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "platform admin role required")
+		return nil, "", "", false
+	}
+	return ctx, userID, foundation.ID, true
 }
 
 type poolReadiness struct {
@@ -306,10 +348,18 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 	)
 	credentialRepo := postgres.NewCredentialRepository(pool)
 	sessionRepo := postgres.NewSessionRepository(pool)
-	authService := application.NewAuthService(credentialRepo, sessionRepo, notifier, time.Now).
-		WithMFA(application.NewMFAService(
-			postgres.NewMFARepository(pool, protector), security.TOTP{}, time.Now,
-		))
+	mfaService := application.NewMFAService(postgres.NewMFARepository(pool, protector), security.TOTP{}, time.Now)
+	authService := application.NewAuthService(credentialRepo, sessionRepo, notifier, time.Now).WithMFA(mfaService)
+	var fileStore api.FileStore
+	if s3cfg, err := storage.ConfigFromEnv(); err != nil {
+		slog.Info("file_store_disabled", "reason", err.Error())
+	} else if store, err := storage.NewS3Store(s3cfg); err != nil {
+		slog.Warn("file_store_disabled", "error", err)
+	} else if err := store.EnsureBucket(ctx); err != nil {
+		slog.Warn("file_store_disabled", "error", err)
+	} else {
+		fileStore = store
+	}
 	claimService := application.NewClaimService(
 		credentialRepo,
 		postgres.NewVerificationRepository(pool),
@@ -334,9 +384,13 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 		Attendance: application.NewAttendanceService(
 			postgres.NewAttendanceRepository(pool), auditService, time.Now,
 		),
-		PPDB:     ppdbService,
-		KPI:      application.NewKPIService(postgres.NewKPIRepository(pool)),
-		Webhooks: webhookService,
+		PPDB:           ppdbService,
+		KPI:            application.NewKPIService(postgres.NewKPIRepository(pool)),
+		Webhooks:       webhookService,
+		MFA:            mfaService,
+		Roles:          postgres.NewUserRepository(pool),
+		Impersonations: sessionRepo,
+		Files:          fileStore,
 	}, cleanup, nil
 }
 
@@ -810,6 +864,114 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			"expires_in": int(ttl.Seconds()),
 			"request_id": observability.RequestID(c),
 		})
+	})
+
+	app.Post("/app/mfa/enroll", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		ctx, userID, foundationID, ok := requirePlatformAdmin(c, d)
+		if !ok {
+			return nil
+		}
+		if d.MFA == nil {
+			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "MFA service unavailable")
+		}
+		secret, uri, err := d.MFA.Enroll(ctx, foundationID, userID, "Postren", userID)
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "MFA enrollment failed")
+		}
+		return c.JSON(fiber.Map{
+			"secret":      secret,
+			"otpauth_uri": uri,
+			"request_id":  observability.RequestID(c),
+		})
+	})
+
+	app.Post("/app/mfa/confirm", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		ctx, userID, foundationID, ok := requirePlatformAdmin(c, d)
+		if !ok {
+			return nil
+		}
+		if d.MFA == nil {
+			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "MFA service unavailable")
+		}
+		if err := d.MFA.Confirm(ctx, foundationID, userID, c.FormValue("code")); err != nil {
+			return observability.WriteError(c, fiber.StatusBadRequest, "INVALID_CODE", "invalid authenticator code")
+		}
+		return c.JSON(fiber.Map{"status": "enabled", "request_id": observability.RequestID(c)})
+	})
+
+	app.Post("/app/platform/impersonate", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		ctx, actorID, _, ok := requirePlatformAdmin(c, d)
+		if !ok {
+			return nil
+		}
+		if d.Impersonations == nil {
+			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "impersonation unavailable")
+		}
+		target := c.FormValue("target_user_id")
+		reason := c.FormValue("reason")
+		if target == "" || reason == "" {
+			return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "target_user_id and reason are required")
+		}
+		token, err := d.Impersonations.CreateImpersonated(ctx, target, actorID, reason)
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "impersonation failed")
+		}
+		c.Cookie(webauth.NewSessionCookie(token, secureCookies))
+		return c.JSON(fiber.Map{"status": "impersonating", "request_id": observability.RequestID(c)})
+	})
+
+	app.Post("/app/files", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		ctx, _, err := sessionTenantContext(c, d)
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session required")
+		}
+		if d.Files == nil {
+			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "file store unavailable")
+		}
+		foundationID, err := domain.TenantFromContext(ctx)
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "tenant missing")
+		}
+		header, err := c.FormFile("file")
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "file is required")
+		}
+		file, err := header.Open()
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "file cannot be read")
+		}
+		defer func() { _ = file.Close() }()
+		data, err := io.ReadAll(file)
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "file read failed")
+		}
+		key, err := d.Files.Put(ctx, foundationID, c.FormValue("category"), header.Header.Get("Content-Type"), data)
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusBadRequest, "INVALID_FILE", "file rejected")
+		}
+		return c.Status(fiber.StatusCreated).JSON(fiber.Map{
+			"key": key, "request_id": observability.RequestID(c),
+		})
+	})
+
+	app.Get("/app/files/*", func(c fiber.Ctx) error {
+		ctx, _, err := sessionTenantContext(c, d)
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "session required")
+		}
+		if d.Files == nil {
+			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "file store unavailable")
+		}
+		foundationID, err := domain.TenantFromContext(ctx)
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "tenant missing")
+		}
+		data, contentType, err := d.Files.Get(ctx, foundationID, c.Params("*"))
+		if err != nil {
+			return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "file not found")
+		}
+		c.Set("Content-Type", contentType)
+		return c.Send(data)
 	})
 
 	return app

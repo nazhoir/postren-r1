@@ -37,10 +37,19 @@ Skenario impersonasi: reason kosong ditolak → sesi dibuat dengan `impersonated
 - Test: `TestLoginEnforcesMFAForPlatformAdmin` PASS; `go build`, `go vet`, `go test ./...` exit 0.
 - Runtime lokal: `GET /login` 200 dan keempat `data-testid` (`login-niy`, `login-password`, `login-mfa-code`, `login-submit`) hadir.
 
-## 4. Batasan
+## 4. Rute enrollment dan impersonasi
 
-- Belum ada rute enrollment MFA atau UI console super admin. Tanpa `two_fa_enabled=true`, gate MFA tidak aktif—jadi enforcement saat ini siap pakai tetapi belum bisa diaktifkan pengguna.
-- Belum ada endpoint impersonasi yang memanggil `CreateImpersonated`.
-- Status TM-09 tetap `PARTIAL`, bukan `VERIFIED`.
-- `PLATFORM_DATABASE_URL` sudah memisahkan pool/role; keduanya belum tersedia lewat antarmuka pengguna.
+- `POST /app/mfa/enroll`, `POST /app/mfa/confirm`, dan `POST /app/platform/impersonate` ditambahkan dengan sesi + CSRF + `requirePlatformAdmin` (peran dari DB, bukan body).
+- Enroll tidak langsung mengaktifkan gate; `Confirm` memverifikasi kode TOTP nyata lalu menyalakan `two_fa_enabled`.
+- Eksekusi runtime lokal dengan akun `platform_admin` sementara:
+  - `GET /dashboard` 200 → cookie `csrf_token`.
+  - `POST /app/mfa/enroll` 200 → secret + `otpauth://totp/...`.
+  - `POST /app/mfa/confirm` 200 → `status=enabled`.
+  - `POST /app/platform/impersonate` 200 → `status=impersonating`, entri `audit_log` `session.impersonate` tercatat.
+  - Akun uji dihapus sesinya; baris user diubah menjadi `staff` agar tidak ada admin platform tersisa di dev.
+
+## 5. Batasan
+
+- Tidak ada UI console super admin; rute dipanggil lewat HTTP ber-JSON. Status TM-09 `VERIFIED` **untuk mesin pengembangan**, bukan staging/produksi.
+- `PLATFORM_DATABASE_URL` memisahkan pool/role; konfigurasi produksi belum diverifikasi.
 - Migrasi `000011` perlu di-`up` ke staging/produksi oleh DBA; di container test terpasang lewat glob migrasi.

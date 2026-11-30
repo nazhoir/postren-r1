@@ -1,92 +1,88 @@
 # Checklist Pra-UAT Pilot R1
 
-Status: **TEMPLATE**. Checklist ini dijalankan sebelum peserta pertama masuk ke staging. Owner dan bukti wajib diisi. Satu item `TIDAK` pada bagian A sampai D menunda UAT.
+Status: **LATIHAN LOKAL DENGAN DATA FAKER — BUKAN PRA-UAT STAGING**. Item bertanda `YA (LOKAL)` hanya terverifikasi di mesin pengembangan; `TIDAK` beritem staging atau peserta nyata belum ada. Satu `TIDAK` pada A–D menunda UAT. `BL-006` tetap **REOPENED**.
 
 ## A. Lingkungan staging
 
 | # | Item | Owner | Bukti | Status |
 |---:|---|---|---|---|
-| A1 | `compose.prod.yml` berjalan di host staging terpisah | `[TBD, DevOps]` | `[TBD, output docker ps]` | `[TBD]` |
-| A2 | Caddy TLS 1.2 atau lebih aktif | `[TBD, DevOps]` | `[TBD, hasil ssltest]` | `[TBD]` |
-| A3 | `/healthz` mengembalikan 200 | `[TBD, DevOps]` | `[TBD, curl]` | `[TBD]` |
-| A4 | `/readyz` mengembalikan 200 dan menampilkan statistik pool | `[TBD, DevOps]` | `[TBD, curl]` | `[TBD]` |
-| A5 | Host tenant `pilot.example` terselesaikan ke staging | `[TBD, DevOps]` | `[TBD, DNS lookup]` | `[TBD]` |
-| A6 | Branch protection aktif di `main` dan `develop` | `[TBD, DevOps]` | `[TBD, output gh api]` | `[TBD]` |
+| A1 | `compose.prod.yml` berjalan di host staging terpisah | DevOps | Tidak ada staging | `TIDAK` |
+| A2 | Caddy TLS 1.2 atau lebih aktif | DevOps | Tidak ada staging | `TIDAK` |
+| A3 | `/healthz` mengembalikan 200 | DevOps | k6 lokal 1501/1501 check PASS | `YA (LOKAL)` |
+| A4 | `/readyz` mengembalikan 200 dan statistik pool | DevOps | implementasi ada; staging belum | `TIDAK` |
+| A5 | Host tenant pilot terselesaikan ke staging | DevOps | hanya `pilot.localhost` lokal | `TIDAK` |
+| A6 | Branch protection aktif di `main` dan `develop` | DevOps | PR #1–#28, admin override | `YA` |
 
 ## B. Database dan migrasi
 
 | # | Item | Owner | Bukti | Status |
 |---:|---|---|---|---|
-| B1 | Migrasi `000001` sampai `000010` ter-apply | `[TBD, DBA]` | `[TBD, query schema_migrations]` | `[TBD]` |
-| B2 | `migrate up`, `down -all`, `up` lulus di staging | `[TBD, DBA]` | `[TBD, log perintah]` | `[TBD]` |
-| B3 | `seed.sql` dan `seed_tenant_b.sql` ter-load sesuai kebutuhan uji | `[TBD, DBA]` | `[TBD, log psql]` | `[TBD]` |
-| B4 | Role `postren_app` tanpa `BYPASSRLS` dipakai `DATABASE_URL` | `[TBD, DBA]` | `[TBD, query pg_roles]` | `[TBD]` |
-| B5 | Role `postren_platform_admin` hanya untuk operasi teraudit | `[TBD, DBA]` | `[TBD, konfigurasi env]` | `[TBD]` |
-| B6 | Backup terenkripsi harian ke S3 atau R2 sudah dijalankan sekali | `[TBD, DevOps]` | `[TBD, log backup]` | `[TBD]` |
-| B7 | Restore drill berhasil dan RPO tidak lebih dari 24 jam | `[TBD, DevOps]` | `[TBD, log restore]` | `[TBD]` |
+| B1 | Migrasi `000001` sampai `000011` ter-apply | DBA | testcontainers menjalankan semua migrasi; CI `Migrations & Seed Idempotency` SUCCESS | `YA (LOKAL)` |
+| B2 | `migrate up`, `down -all`, `up` lulus di staging | DBA | CI lokal hijau; staging belum | `TIDAK` |
+| B3 | `seed.sql` dan `seed_tenant_b.sql` ter-load | DBA | CI `Migrations & Seed Idempotency` SUCCESS | `YA (LOKAL)` |
+| B4 | Role `postren_app` tanpa `BYPASSRLS` dipakai `DATABASE_URL` | DBA | `docker/db/init/01-app-role.sh`, komposisi lokal | `YA (LOKAL)` |
+| B5 | Role `postren_platform_admin` hanya untuk operasi teraudit | DBA | pool terpisah + rute ber-guard peran | `YA (LOKAL)` |
+| B6 | Backup terenkripsi harian ke S3/R2 sudah dijalankan | DevOps | drill dump/restore lokal saja | `TIDAK` |
+| B7 | Restore drill berhasil dan RPO ≤24 jam | DevOps | `GO-LIVE-LOCAL-EVIDENCE.md`, tanpa enkripsi/RPO staging | `TIDAK` |
 
 ## C. Akun dan kredensial
 
 | # | Item | Owner | Bukti | Status |
 |---:|---|---|---|---|
-| C1 | Enam akun peserta sesuai `personas-and-participants.md` sudah dibuat | `[TBD, Admin Yayasan]` | `[TBD, daftar NIY tanpa PII]` | `[TBD]` |
-| C2 | Kode aktivasi sekali pakai diterbitkan per akun | `[TBD, Admin Yayasan]` | `[TBD, log audit]` | `[TBD]` |
-| C3 | Kode dan NIY diserahkan lewat kanal aman, bukan Git | `[TBD, PO]` | `[TBD, bukti pengiriman]` | `[TBD]` |
-| C4 | SMTP relay internal atau Mailpit berfungsi | `[TBD, DevOps]` | `[TBD, email uji]` | `[TBD]` |
-| C5 | Cloudflare Turnstile test key terpasang | `[TBD, DevOps]` | `[TBD, screenshot widget]` | `[TBD]` |
-| C6 | Bucket S3 atau MinIO tersedia dengan pola `{foundation_id}/{category}/{uuid}` | `[TBD, DevOps]` | `[TBD, object uji]` | `[TBD]` |
-| C7 | Peserta sudah mengganti password sementara saat login pertama | `[TBD, peserta]` | `[TBD, log audit]` | `[TBD]` |
+| C1 | Enam akun peserta sesuai register sudah dibuat | Admin Yayasan | hanya faker `FAKER-NIY-0001`–`0006` | `TIDAK` |
+| C2 | Kode aktivasi sekali pakai diterbitkan per akun | Admin Yayasan | tidak ada akun nyata | `TIDAK` |
+| C3 | Kode dan NIY diserahkan lewat kanal aman, bukan Git | PO | tidak ada pengiriman nyata | `TIDAK` |
+| C4 | SMTP relay internal atau Mailpit berfungsi | DevOps | `LOCAL-DEV-SERVICES-EVIDENCE.md`, `MAILPIT_COUNT=1` | `YA (LOKAL)` |
+| C5 | Cloudflare Turnstile test key terpasang | DevOps | dummy key lokal, `siteverify success:true`, widget di `/claim` | `YA (LOKAL)` |
+| C6 | Bucket S3/MinIO dengan pola `{foundation_id}/{category}/{uuid}` | DevOps | `S3-STORAGE-EVIDENCE.md`, unggah/unduh lokal 200 | `YA (LOKAL)` |
+| C7 | Peserta sudah mengganti password saat login pertama | peserta | tidak ada peserta nyata | `TIDAK` |
 
-BL-004 tetap OPEN bila C4, C5, atau C6 belum terpenuhi.
+BL-004 tetap OPEN bila C4, C5, atau C6 belum terpenuhi **pada staging**.
 
 ## D. Browser, perangkat, dan aksesibilitas
 
 | # | Item | Owner | Bukti | Status |
 |---:|---|---|---|---|
-| D1 | Chrome versi stabil terbaru tersedia | `[TBD, QA]` | `[TBD, versi browser]` | `[TBD]` |
-| D2 | Firefox versi stabil terbaru tersedia | `[TBD, QA]` | `[TBD, versi browser]` | `[TBD]` |
-| D3 | Safari iOS dan macOS tersedia untuk UAT manual | `[TBD, QA]` | `[TBD, versi dan perangkat]` | `[TBD]` |
-| D4 | Microsoft Edge tersedia | `[TBD, QA]` | `[TBD, versi browser]` | `[TBD]` |
-| D5 | Viewport 375 px, 768 px, dan 1440 px diuji | `[TBD, QA]` | `[TBD, screenshot]` | `[TBD]` |
-| D6 | Zoom 200% tanpa horizontal overflow | `[TBD, QA]` | `[TBD, screenshot]` | `[TBD]` |
-| D7 | Navigasi keyboard Tab, Enter, Space, Escape berfungsi | `[TBD, QA]` | `[TBD, rekaman]` | `[TBD]` |
-| D8 | Focus ring terlihat dengan `--ring` 100% opacity | `[TBD, QA]` | `[TBD, screenshot fokus]` | `[TBD]` |
-| D9 | Kontras teks minimal 4.5:1 dan komponen 3:1 | `[TBD, QA]` | `[TBD, hasil a11y audit]` | `[TBD]` |
-| D10 | State empty, loading, error tersedia di setiap layar data | `[TBD, QA]` | `[TBD, screenshot]` | `[TBD]` |
-
-Playwright `msedge` memakai Edge sistem. WebKit Playwright bukan Safari asli, jadi D3 tetap wajib dicek manual.
+| D1 | Chrome stabil tersedia | QA | E2E lokal Chromium PASS | `YA (LOKAL)` |
+| D2 | Firefox stabil tersedia | QA | E2E lokal Firefox PASS | `YA (LOKAL)` |
+| D3 | Safari iOS dan macOS tersedia untuk UAT manual | QA | WebKit Playwright bukan Safari asli | `TIDAK` |
+| D4 | Microsoft Edge tersedia | QA | E2E lokal Edge PASS | `YA (LOKAL)` |
+| D5 | Viewport 375 px, 768 px, 1440 px diuji | QA | `E2E-RUN-EVIDENCE-R1.md` | `YA (LOKAL)` |
+| D6 | Zoom 200% tanpa horizontal overflow | QA | `E2E-RUN-EVIDENCE-R1.md` | `YA (LOKAL)` |
+| D7 | Navigasi keyboard Tab, Enter, Space, Escape | QA | bukti browser lokal | `YA (LOKAL)` |
+| D8 | Focus ring terlihat dengan `--ring` 100% | QA | bukti browser lokal | `YA (LOKAL)` |
+| D9 | Kontras teks 4.5:1 dan komponen 3:1 | QA | `go test ./tests/a11y/...` hijau | `YA (LOKAL)` |
+| D10 | State empty, loading, error di setiap layar data | QA | E2E lokal sebagian; belum menyeluruh | `TIDAK` |
 
 ## E. Privasi dan kepatuhan
 
 | # | Item | Owner | Bukti | Status |
 |---:|---|---|---|---|
-| E1 | Persetujuan penggunaan data uji dan screenshot ada | `[TBD, PO]` | `[TBD, surat pilot]` | `[TBD]` |
-| E2 | Tidak ada NIK, KK, password, atau email asli di repositori | `[TBD, QA]` | `[TBD, hasil gitleaks]` | `[TBD]` |
-| E3 | Privacy notice tampil di alur klaim | `[TBD, QA]` | `[TBD, screenshot]` | `[TBD]` |
-| E4 | Consent opsional bisa ditolak dan menghentikan pemrosesan | `[TBD, QA]` | `[TBD, record consent]` | `[TBD]` |
-| E5 | Prosedur anonimisasi dan ekspor data sudah diuji | `[TBD, DBA]` | `[TBD, log ekspor]` | `[TBD]` |
-| E6 | SOP insiden 3 kali 24 jam sesuai Pasal 46 UU PDP tersedia | `[TBD, PO]` | `[TBD, dokumen SOP]` | `[TBD]` |
+| E1 | Persetujuan penggunaan data uji dan screenshot | PO | tidak ada surat pilot nyata | `TIDAK` |
+| E2 | Tidak ada NIK, KK, password, atau email asli di repo | QA | gitleaks CI SUCCESS | `YA` |
+| E3 | Privacy notice tampil di alur klaim | QA | implementasi & test lokal | `YA (LOKAL)` |
+| E4 | Consent opsional bisa ditolak | QA | test integrasi consent | `YA (LOKAL)` |
+| E5 | Prosedur anonimisasi dan ekspor diuji | DBA | test integrasi `ConsentService` | `YA (LOKAL)` |
+| E6 | SOP insiden 3×24 jam Pasal 46 UU PDP | PO | `runbook.md` | `YA` |
 
 ## F. Operasi dan pengujian otomatis
 
 | # | Item | Owner | Bukti | Status |
 |---:|---|---|---|---|
-| F1 | CI 4 hard gate hijau pada commit yang di-UAT | `[TBD, DevOps]` | `[TBD, tautan run]` | `[TBD]` |
-| F2 | `go test -race` dan coverage gate hijau | `[TBD, QA]` | `[TBD, log CI]` | `[TBD]` |
-| F3 | E2E Playwright lulus di 4 project terhadap staging | `[TBD, QA]` | `[TBD, laporan Playwright]` | `[TBD]` |
-| F4 | Uji beban k6 200 CCU, 50 RPS, p95 kurang dari 300 ms | `[TBD, DevOps]` | `[TBD, laporan k6]` | `[TBD]` |
-| F5 | Prosedur rollback rilis terverifikasi | `[TBD, DevOps]` | `[TBD, log drill]` | `[TBD]` |
-
-F3 merupakan syarat penyelesaian `TASK-038`. Sampai selector dan rute E2E diselaraskan, item ini belum boleh ditandai `YA`.
+| F1 | CI 4 hard gate hijau pada commit yang di-UAT | DevOps | PR #28 `main` 4/4 SUCCESS | `YA (LOKAL)` |
+| F2 | `go test -race` dan coverage gate hijau | QA | `go test ./...` hijau; `-race`/gate belum diverifikasi ulang | `TIDAK` |
+| F3 | E2E Playwright lulus di 4 project terhadap staging | QA | bukti lokal, bukan staging | `TIDAK` |
+| F4 | k6 200 CCU, 50 RPS, p95 <300 ms | DevOps | `GO-LIVE-LOCAL-EVIDENCE.md`: 50 RPS, p95 1.27 ms, bukan 200 CCU nyata | `TIDAK` |
+| F5 | Prosedur rollback rilis terverifikasi | DevOps | belum ada drill | `TIDAK` |
 
 ## G. Keputusan mulai UAT
 
 | Kriteria | Status |
 |---|---|
-| Bagian A sampai D seluruhnya `YA` | `[TBD]` |
-| Bagian E seluruhnya `YA` | `[TBD]` |
-| Bagian F1 dan F2 `YA`, F3 boleh menyusul dengan catatan PO | `[TBD]` |
-| BL-006 berstatus RESOLVED | `[TBD]` |
-| Jadwal UAT disepakati PIC yayasan | `[TBD]` |
+| Bagian A sampai D seluruhnya `YA` | `TIDAK` |
+| Bagian E seluruhnya `YA` | `TIDAK` |
+| Bagian F1 dan F2 `YA`, F3 boleh menyusul dengan catatan PO | `TIDAK` |
+| BL-006 berstatus RESOLVED | `TIDAK` — masih REOPENED |
+| Jadwal UAT disepakati PIC yayasan | `TIDAK` — data faker |
 
-Jika baris pertama atau kedua berstatus `TIDAK`, UAT **tidak dimulai**.
+UAT **tidak dimulai**. Latihan faker hanya menyiapkan artefak dan membuktikan jalur teknis lokal; tidak menggantikan peserta, staging, atau perangkat nyata.
