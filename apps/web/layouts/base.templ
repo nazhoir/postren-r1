@@ -22,7 +22,7 @@ templ Base(title string) {
 		</head>
 		<body>
 			{ children... }
-			<script type="module" nonce={ templ.GetNonce(ctx) }>
+			<script nonce={ templ.GetNonce(ctx) }>
 				const csrf = document.cookie
 					.split('; ')
 					.find((part) => part.startsWith('csrf_token='))

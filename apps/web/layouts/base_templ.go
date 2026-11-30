@@ -58,20 +58,20 @@ func Base(title string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<script type=\"module\" nonce=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<script nonce=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var3 string
 		templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.GetNonce(ctx)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/layouts/base.templ`, Line: 25, Col: 52}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/layouts/base.templ`, Line: 25, Col: 38}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\">\n\t\t\t\tconst csrf = document.cookie\n\t\t\t\t\t.split('; ')\n\t\t\t\t\t.find((part) => part.startsWith('csrf_token='))\n\t\t\t\t\t?.split('=')[1];\n\t\t\t\tif (csrf) {\n\t\t\t\t\tdocument.querySelectorAll('form[method=\"post\"]').forEach((form) => {\n\t\t\t\t\t\tif (form.querySelector('input[name=\"csrf_token\"]')) return;\n\t\t\t\t\t\tconst field = document.createElement('input');\n\t\t\t\t\t\tfield.type = 'hidden';\n\t\t\t\t\t\tfield.name = 'csrf_token';\n\t\t\t\t\t\tfield.value = decodeURIComponent(csrf);\n\t\t\t\t\t\tform.appendChild(field);\n\t\t\t\t\t});\n\t\t\t\t}\n\t\t\t</script></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\">\r\n\t\t\t\tconst csrf = document.cookie\r\n\t\t\t\t\t.split('; ')\r\n\t\t\t\t\t.find((part) => part.startsWith('csrf_token='))\r\n\t\t\t\t\t?.split('=')[1];\r\n\t\t\t\tif (csrf) {\r\n\t\t\t\t\tdocument.querySelectorAll('form[method=\"post\"]').forEach((form) => {\r\n\t\t\t\t\t\tif (form.querySelector('input[name=\"csrf_token\"]')) return;\r\n\t\t\t\t\t\tconst field = document.createElement('input');\r\n\t\t\t\t\t\tfield.type = 'hidden';\r\n\t\t\t\t\t\tfield.name = 'csrf_token';\r\n\t\t\t\t\t\tfield.value = decodeURIComponent(csrf);\r\n\t\t\t\t\t\tform.appendChild(field);\r\n\t\t\t\t\t});\r\n\t\t\t\t}\r\n\t\t\t</script></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
