@@ -354,6 +354,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 								ID:         "current_password",
 								Name:       "current_password",
 								Type:       "password",
+								Class:      "min-h-11",
 								Required:   true,
 								Attributes: currentAttrs,
 							}).Render(ctx, templ_7745c5c3_Buffer)
@@ -430,6 +431,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 								ID:         "new_password",
 								Name:       "new_password",
 								Type:       "password",
+								Class:      "min-h-11",
 								Required:   true,
 								Attributes: newAttrs,
 							}).Render(ctx, templ_7745c5c3_Buffer)
@@ -506,6 +508,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 								ID:         "confirm_password",
 								Name:       "confirm_password",
 								Type:       "password",
+								Class:      "min-h-11",
 								Required:   true,
 								Attributes: confirmAttrs,
 							}).Render(ctx, templ_7745c5c3_Buffer)
@@ -572,7 +575,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<a href=\"/login\" class=\"min-h-11 text-center text-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring\">Kembali ke masuk</a></form>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<a href=\"/login\" class=\"inline-flex min-h-11 items-center justify-center text-center text-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring\">Kembali ke masuk</a></form>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -605,7 +608,7 @@ func ChangePassword(niy string, errs login.FieldErrors) templ.Component {
 		var templ_7745c5c3_Var26 string
 		templ_7745c5c3_Var26, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.GetNonce(ctx)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/change_password.templ`, Line: 130, Col: 36}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/change_password.templ`, Line: 133, Col: 36}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var26)
 		if templ_7745c5c3_Err != nil {

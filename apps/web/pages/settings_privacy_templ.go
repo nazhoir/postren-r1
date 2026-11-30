@@ -98,6 +98,11 @@ func Privacy(data PrivacyData) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
+					} else if data.Loading {
+						templ_7745c5c3_Err = loadingNotice("Memuat preferensi privasi...").Render(ctx, templ_7745c5c3_Buffer)
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
 					} else {
 						if data.Saved {
 							templ_7745c5c3_Err = savedNotice("privacy-saved", "Preferensi persetujuan diperbarui. Perubahan dicatat dalam riwayat.").Render(ctx, templ_7745c5c3_Buffer)
@@ -154,7 +159,7 @@ func Privacy(data PrivacyData) templ.Component {
 								var templ_7745c5c3_Var6 string
 								templ_7745c5c3_Var6, templ_7745c5c3_Err = templruntime.NewAttributeExpression("purpose-" + purpose.Purpose).Resolve(ctx)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 59, Col: 53}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 61, Col: 53}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 								if templ_7745c5c3_Err != nil {
@@ -167,7 +172,7 @@ func Privacy(data PrivacyData) templ.Component {
 								var templ_7745c5c3_Var7 string
 								templ_7745c5c3_Var7, templ_7745c5c3_Err = templruntime.NewAttributeExpression("purpose-" + purpose.Purpose).Resolve(ctx)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 60, Col: 69}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 62, Col: 69}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var7)
 								if templ_7745c5c3_Err != nil {
@@ -180,7 +185,7 @@ func Privacy(data PrivacyData) templ.Component {
 								var templ_7745c5c3_Var8 string
 								templ_7745c5c3_Var8, templ_7745c5c3_Err = templruntime.NewAttributeExpression(purpose.Purpose).Resolve(ctx)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 60, Col: 119}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 62, Col: 119}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var8)
 								if templ_7745c5c3_Err != nil {
@@ -203,7 +208,7 @@ func Privacy(data PrivacyData) templ.Component {
 								var templ_7745c5c3_Var9 string
 								templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(purpose.Label)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 61, Col: 54}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 63, Col: 54}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 								if templ_7745c5c3_Err != nil {
@@ -230,7 +235,7 @@ func Privacy(data PrivacyData) templ.Component {
 									var templ_7745c5c3_Var10 string
 									templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(purpose.Label)
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 68, Col: 54}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 70, Col: 54}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 									if templ_7745c5c3_Err != nil {
@@ -252,7 +257,7 @@ func Privacy(data PrivacyData) templ.Component {
 									var templ_7745c5c3_Var11 string
 									templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(purpose.Label)
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 72, Col: 54}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 74, Col: 54}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 									if templ_7745c5c3_Err != nil {
@@ -483,7 +488,7 @@ func Privacy(data PrivacyData) templ.Component {
 												var templ_7745c5c3_Var23 string
 												templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(entry.Purpose)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 112, Col: 29}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 114, Col: 29}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 												if templ_7745c5c3_Err != nil {
@@ -510,7 +515,7 @@ func Privacy(data PrivacyData) templ.Component {
 												var templ_7745c5c3_Var25 string
 												templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(entry.Status)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 115, Col: 28}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 117, Col: 28}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 												if templ_7745c5c3_Err != nil {
@@ -537,7 +542,7 @@ func Privacy(data PrivacyData) templ.Component {
 												var templ_7745c5c3_Var27 string
 												templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(entry.RecordedAt)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 118, Col: 32}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/settings_privacy.templ`, Line: 120, Col: 32}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 												if templ_7745c5c3_Err != nil {
@@ -584,7 +589,7 @@ func Privacy(data PrivacyData) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<footer class=\"border-t border-border px-4 py-4 text-sm text-muted-foreground\">Postren</footer></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

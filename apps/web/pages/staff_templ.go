@@ -99,6 +99,11 @@ func Staff(data StaffData) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
+					} else if data.Loading {
+						templ_7745c5c3_Err = loadingNotice("Memuat data SDM dan jabatan...").Render(ctx, templ_7745c5c3_Buffer)
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
 					} else {
 						templ_7745c5c3_Err = formError(data.FieldErrors).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
@@ -260,7 +265,7 @@ func Staff(data StaffData) templ.Component {
 												var templ_7745c5c3_Var14 string
 												templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(position.Name)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 54, Col: 29}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 56, Col: 29}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 												if templ_7745c5c3_Err != nil {
@@ -568,7 +573,7 @@ func Staff(data StaffData) templ.Component {
 												var templ_7745c5c3_Var28 string
 												templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(assignment.UserName)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 108, Col: 35}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 110, Col: 35}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 												if templ_7745c5c3_Err != nil {
@@ -595,7 +600,7 @@ func Staff(data StaffData) templ.Component {
 												var templ_7745c5c3_Var30 string
 												templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(assignment.InstitutionName)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 111, Col: 42}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 113, Col: 42}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 												if templ_7745c5c3_Err != nil {
@@ -622,7 +627,7 @@ func Staff(data StaffData) templ.Component {
 												var templ_7745c5c3_Var32 string
 												templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(assignment.PositionName)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 114, Col: 39}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 116, Col: 39}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 												if templ_7745c5c3_Err != nil {
@@ -649,7 +654,7 @@ func Staff(data StaffData) templ.Component {
 												var templ_7745c5c3_Var34 string
 												templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(assignment.ValidFrom)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 117, Col: 36}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 119, Col: 36}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 												if templ_7745c5c3_Err != nil {
@@ -688,7 +693,7 @@ func Staff(data StaffData) templ.Component {
 						var templ_7745c5c3_Var35 string
 						templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(len(data.Assignments))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 124, Col: 90}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/staff.templ`, Line: 126, Col: 90}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 						if templ_7745c5c3_Err != nil {
@@ -709,7 +714,7 @@ func Staff(data StaffData) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<footer class=\"border-t border-border px-4 py-4 text-sm text-muted-foreground\">Postren</footer></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
