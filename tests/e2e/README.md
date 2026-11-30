@@ -82,25 +82,26 @@ memakai password baru sebelum menuntut `/dashboard`.
 
 Di luar cakupan: absensi offline `US-11-05` (R2), PPDB/pembayaran (R3), dan verifikasi API teknis (`tests/contract/`, `tests/integration/`).
 
-## Status eksekusi Wave 3
+## Status eksekusi Wave 3 dan 4
 
-Perintah: `npx playwright test --project=<p> --workers=1 --reporter=line --grep 'UAT-ADM-02|UAT-ADM-04|UAT-GRU-02'`, dengan env seperti pada bagian "Perintah". Exit code setiap project: **1** (karena `UAT-ADM-04` gagal).
+Perintah: `npx playwright test --project=<p> --workers=1 --reporter=line --grep 'UAT-ADM-02|UAT-ADM-04|UAT-GRU-02'`, dengan env seperti pada bagian "Perintah".
+
+Wave 3 menemukan `UAT-ADM-04` gagal di keempat browser karena tombol `Tolak` tidak memasang
+`data-templ-controls`. Perbaikan `alertdialog.TriggerFor("consent-confirm-dialog")` sudah masuk
+dan terverifikasi ulang pada Wave 4.
 
 | Test | chromium | firefox | webkit | msedge |
 |---|---|---|---|---|
 | `UAT-ADM-02` | PASS | PASS | PASS | PASS |
 | `UAT-GRU-02` | PASS | PASS | PASS | PASS |
-| `UAT-ADM-04` | FAIL | FAIL | FAIL | FAIL |
+| `UAT-ADM-04` | PASS | PASS | PASS | PASS |
 
-Kegagalan `UAT-ADM-04` identik di keempat browser: setelah `consent-decline` diklik,
-`consent-confirm-dialog` tetap hidden (`expect(locator).toBeVisible()`, timeout 5000 ms).
-Elemen `role="alertdialog"` memang dirender, tetapi tombol `Tolak` tidak memasang
-`data-templ-controls` yang menunjuk ke dialog itu, sehingga event handler dialog tidak pernah dipasang.
-Karena dialog tidak pernah terbuka, langkah Escape, fokus, konfirmasi, dan pertumbuhan audit **tidak terverifikasi**.
+Bukti perintah dan keluaran mentah tercatat di
+`docs/08-development-tracking/E2E-RUN-EVIDENCE-R1.md`. `npx playwright test --list` hanya
+membuktikan discovery 40 instance, bukan PASS; jangan memakanya sebagai bukti eksekusi.
 
-Console: tidak ada console error di chromium, firefox, dan webkit. Msedge mencatat
-`Failed to load resource: 404` untuk `http://pilot.localhost:8090/favicon.ico`; ini dicatat
-sebagai request aset aplikasi (lihat "Request ke role lain"), bukan kegagalan alur.
+Console: tidak ada console error pada run akhir keempat browser. Catatan 404 `favicon.ico`
+pada run awal sudah ditutup dengan `<link rel="icon" href="data:,"/>` di `base.templ`.
 
 `UAT-GRU-02` menerima dua hasil yang sah. Run awal chromium menghasilkan `attendance-saved`,
 semua run berikutnya di keempat browser menghasilkan `attendance-duplicate-error`

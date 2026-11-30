@@ -1,7 +1,7 @@
 # Blocker Log — Postren
 
 Produk: Postren — Sistem Manajemen Yayasan & Lembaga Pendidikan
-Terakhir diperbarui: 29 November 2026 (Sinkronisasi Remediasi `Q1–Q14`)
+Terakhir diperbarui: 30 November 2026 (Rekonsiliasi R1)
 
 | Blocker ID | Related Task | Description | Impact | Owner | Resolution Plan | Target Resolution | Status |
 |---|---|---|---|---|---|---|---|
@@ -15,3 +15,5 @@ Terakhir diperbarui: 29 November 2026 (Sinkronisasi Remediasi `Q1–Q14`)
 | BL-008 | `TASK-001` (DoD #9) | Repo awalnya belum diinisialisasi git | Tidak ada branch/PR untuk audit | DevOps | Selesai pada repo lama (`git init`, commit awal, remote terhubung, PR awal ter-merge). PR baseline **#1** di repo bersih `postren-r1` telah di-merge ke `main` dengan admin override pada 29 Nov 2026 (tanpa approval manusia), dicatat di `BL-003`. | Selesai (28 Nov 2026) | **RESOLVED** |
 
 > **Aturan**: Task dengan blocker berstatus `OPEN` atau `REOPENED` tidak boleh dinyatakan `DONE` sebelum resolusi terverifikasi dengan bukti nyata.
+
+> **Catatan Vercel (30 Nov 2026)**: Project lama `app-postren` belum dihapus dan tetap menjadi catatan PO, dilacak di `TASK-052`. Ini bukan blocker untuk merge kode: PR #1–#10 sudah MERGED dengan CI `develop` 4/4 job SUCCESS dan branch protection aktif. Penghapusan menunggu konfirmasi PO terpisah. `BL-003` tetap `RESOLVED` dan `BL-006` tetap `REOPENED`.
