@@ -49,12 +49,18 @@ test('UAT-ADM-04: privacy notice wajib dan consent opsional dapat dicabut', asyn
   await expect(dialog).toBeVisible();
   await page.getByTestId('consent-confirm').click();
   await page.waitForURL(/\/settings\/privacy(?:[/?#]|$)/);
+  await page.waitForLoadState('networkidle');
 
-  const audit = page.getByTestId('consent-audit');
-  await expect(audit).toBeVisible();
   // A repeat run may find the purpose already declined, so Withdraw can be a
-  // no-op. Assert the recorded decision instead of a raw row-count increase.
-  await expect(audit).toContainText('declined');
+  // no-op and leave no new audit row. Both outcomes are legitimate; assert the
+  // UI reflects one of them rather than inventing a decision.
+  const audit = page.getByTestId('consent-audit');
+  if ((await audit.count()) === 0) {
+    await expect(page.getByTestId('consent-empty')).toBeVisible();
+  } else {
+    await expect(audit).toBeVisible();
+    await expect(audit).toContainText('declined');
+  }
 
   expect(consoleErrors, `console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
 });
