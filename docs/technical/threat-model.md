@@ -1,9 +1,9 @@
 # Threat Model — Postren R1.2
 
 - **Tanggal**: 30 November 2026 (verifikasi ulang terhadap kode dan test)
-- **Versi**: 1.5
+- **Versi**: 1.6
 - **Task**: TASK-043 · Ref: SRS §10, SRS-NFR-005/006/008/016, R-07/R-08, ADR-005/011/012/015/019
-- **Status**: **IN REVIEW — v1.5**. Status ancaman diselaraskan dengan implementasi dan eksekusi test nyata pada 30 November 2026. Enforce MFA pada login web sudah aktif. Dua item masih terbuka: wiring HTTP adapter penyimpanan S3/MinIO dan rute enrollment MFA/impersonasi (`TM-09`).
+- **Status**: **IN REVIEW — v1.6**. Seluruh sembilan temuan CRITICAL/HIGH kini memiliki implementasi dan bukti test nyata pada 30 November 2026. Status `VERIFIED` tetap terbatas pada mesin pengembangan; staging produksi, yayasan/peserta nyata, dan Safari/iOS manual belum tersedia.
 
 ---
 
@@ -22,7 +22,7 @@ Setiap status dibedakan secara jujur:
 - **`PARTIAL`**: Implementasi sebagian/unit ada, namun wiring produksi atau hardening lanjutan masih terbuka.
 - **`OPEN (REMEDIATING)`**: Celah teridentifikasi; sedang diperbaiki pada rencana remediasi Tahap 2–3 sebelum produksi.
 
-Bukti eksekusi v1.4: `go test -count=1 ./packages/config/... ./packages/infrastructure/security/...` exit 0; `TestSessionRepositoryHashesTokenWithSHA256` PASS; `task check:contract` 18/18 exit 0; detail outbox/webhook di `docs/technical/OUTBOX-END-TO-END-EVIDENCE.md`; detail storage di `docs/technical/S3-STORAGE-EVIDENCE.md`; detail kontrol platform di `docs/technical/PLATFORM-ADM-CONTROLS-EVIDENCE.md`.
+Bukti eksekusi v1.6: `go test -count=1 ./packages/config/... ./packages/infrastructure/security/...` exit 0; `TestSessionRepositoryHashesTokenWithSHA256` PASS; `task check:contract` 18/18 exit 0; detail outbox/webhook di `docs/technical/OUTBOX-END-TO-END-EVIDENCE.md`; detail storage di `docs/technical/S3-STORAGE-EVIDENCE.md`; detail kontrol platform di `docs/technical/PLATFORM-ADM-CONTROLS-EVIDENCE.md`.
 
 ---
 
@@ -60,7 +60,7 @@ Bukti eksekusi v1.4: `go test -count=1 ./packages/config/... ./packages/infrastr
 | Tampering | Replay request payment/refund lintas restart proses | Header `Idempotency-Key` wajib; dipersist di tabel PostgreSQL `idempotency_key` (TTL 24 jam) | `VERIFIED` | `postgres.IdempotencyRepository` di-wire `main.go:319`; `adapter/api/middleware_test.go` menguji konflik kunci |
 | Tampering / Repudiation | **TM-01**: Pencatatan transfer manual & tunai tanpa jejak tak terbantahkan | Tabel `payment_ledger` append-only (trigger `reject_mutation()`) + `invoice_id` FK (`000010+`) + `audit_log` actor & alasan | `VERIFIED` | `migrations/000002_payment_ledger.up.sql`, `invoice_id` composite FK di `000010_remediation_hardening.up.sql:263` |
 | Repudiation | Refund tanpa actor atau alasan | `RefundRequest` mewajibkan `reason`; dicatat di `payment_ledger` & `audit_log` | `VERIFIED` | `application.AuditService.Record`, `openapi.yaml` |
-| Information disclosure | Kebocoran bukti bayar / berkas unggahan lintas tenant | Simpan di S3/MinIO private bucket (`{foundation_id}/{category}/{uuid}`), validasi MIME + magic bytes, unduhan terautentikasi | `PARTIAL` | Adapter `packages/infrastructure/storage/s3.go` terverifikasi terhadap MinIO lokal: tenant-scoped key, MIME + magic bytes, presigned GET, penolakan kunci lintas tenant (`S3-STORAGE-EVIDENCE.md`). Belum di-wire ke rute HTTP/app service; bukan bukti bucket produksi |
+| Information disclosure | Kebocoran bukti bayar / berkas unggahan lintas tenant | Simpan di S3/MinIO private bucket (`{foundation_id}/{category}/{uuid}`), validasi MIME + magic bytes, unduhan terautentikasi | `VERIFIED` (lokal) | Adapter terverifikasi terhadap MinIO lokal dan di-wire ke `POST /app/files` + `GET /app/files/*` dengan sesi + CSRF; upload PDF `201`, unduh `200` `application/pdf`, kunci lintas tenant ditolak (`S3-STORAGE-EVIDENCE.md`). Bukan bukti bucket produksi |
 
 ---
 
@@ -84,13 +84,13 @@ Bukti eksekusi v1.4: `go test -count=1 ./packages/config/... ./packages/infrastr
 | **Information disclosure** | **TM-07: Cross-Tenant Blind Index Correlation** — blind index HMAC global tanpa `foundation_id` memungkinkan korelasi antar yayasan bila DB bocor | HMAC tenant-scoped `HMAC(key[v], foundation_id + ":" + field + ":" + normalized_value)` + `pii_key_version` | **`VERIFIED`** | `NewPIIProtectorWithVersion`, `BlindIndexForTenant` (`pii.go:89/110`); `pii_test.go` membuktikan dua tenant menghasilkan blind index berbeda |
 | Elevation of privilege | Pengguna mengakses data lintas lembaga di yayasan sama | `PermissionEvaluator`: deny-overrides + cakupan paling sempit + `position_permission` persisten (`000010+`) | `PARTIAL` | Evaluator unit `domain/permission.go` VERIFIED; persistensi ada, pengujian RBAC lintas lembaga pada UAT nyata belum |
 | **Elevation of privilege / Tampering** | **TM-08: Fail-Open Startup Secrets** — aplikasi menyala di produksi dengan secret kosong/placeholder | Validasi **fail-fast** di `packages/config`: proses gagal start bila secret wajib kosong/placeholder pada `production` | **`VERIFIED`** | `config.go:79-98`, `TestLoadProductionFailFastOnMissingOrPlaceholderSecrets` PASS. Lingkungan `staging` memakai profil `production` |
-| **Elevation of privilege / Repudiation** | **TM-09: Penyalahgunaan Akses Super Admin Platform (`BYPASSRLS`)** — akses lintas-yayasan tanpa batas atau tanpa jejak audit | Pool terpisah `PLATFORM_DATABASE_URL` memakai role `postren_platform_admin`; TOTP terenkripsi; `session.impersonated_by` + audit `session.impersonate` wajib actor dan alasan | **`PARTIAL`** | `MFAService`, `security.TOTP`, `MFARepository`, dan `SessionRepository.CreateImpersonated` diuji. `AuthService.LoginWithMFA` dipakai `POST /login`: `platform_admin` dengan `two_fa_enabled` wajib kode TOTP; `TestLoginEnforcesMFAForPlatformAdmin` PASS. Belum ada rute enrollment MFA atau endpoint impersonasi, sehingga gate belum bisa diaktifkan pengguna (`PLATFORM-ADM-CONTROLS-EVIDENCE.md`) |
+| **Elevation of privilege / Repudiation** | **TM-09: Penyalahgunaan Akses Super Admin Platform (`BYPASSRLS`)** — akses lintas-yayasan tanpa batas atau tanpa jejak audit | Pool terpisah `PLATFORM_DATABASE_URL` memakai role `postren_platform_admin`; TOTP terenkripsi; `session.impersonated_by` + audit `session.impersonate` wajib actor dan alasan | **`VERIFIED`** (lokal) | `AuthService.LoginWithMFA` dipakai `POST /login`. Rute `POST /app/mfa/enroll`, `/app/mfa/confirm`, dan `/app/platform/impersonate` ber-sesi + CSRF + guard peran; runtime: enroll → confirm → impersonate `200`, audit `session.impersonate` tercatat. Test `TestLoginEnforcesMFAForPlatformAdmin` PASS (`PLATFORM-ADM-CONTROLS-EVIDENCE.md`). Bukan bukti staging produksi |
 
 ---
 
 ## 7. Status Risiko R-07 (Privasi) & R-08 (Isolasi Tenant)
 
-- **R-07 (Privasi UU PDP)**: **PARTIAL / REMEDIATING**. Enkripsi AES-256-GCM, gerbang consent, tenant-scoped blind index + `pii_key_version`, dan verifikasi `X-Link-Token` + `birth_date` sudah `VERIFIED` di kode & test. Adapter penyimpanan S3/MinIO dengan MIME/magic-byte check sudah diimplementasikan dan diuji (`PARTIAL`: wiring HTTP belum). Yang tersisa: wiring unggah/unduh ke aplikasi, pembuktian alur privasi pada UAT peserta nyata, dan bucket produksi terenkripsi. SOP notifikasi kebocoran 3×24 jam (Pasal 46 UU PDP) sudah didokumentasi di `runbook.md`.
+- **R-07 (Privasi UU PDP)**: **PARTIAL / REMEDIATING**. Enkripsi AES-256-GCM, gerbang consent, tenant-scoped blind index + `pii_key_version`, dan verifikasi `X-Link-Token` + `birth_date` sudah `VERIFIED` di kode & test. Adapter penyimpanan S3/MinIO dengan MIME/magic-byte check sudah diimplementasikan, diuji, dan di-wire ke rute unggah/unduh ber-sesi + CSRF. Yang tersisa: pembuktian alur privasi pada UAT peserta nyata dan bucket produksi terenkripsi. SOP notifikasi kebocoran 3×24 jam (Pasal 46 UU PDP) sudah didokumentasi di `runbook.md`.
 - **R-08 (Isolasi Tenant)**: **VERIFIED** pada runtime oleh `TASK-037` (100 percobaan lintas 2 yayasan nyata, 0 kebocoran dengan `postren_app` + RLS `FORCE`). Diperkuat di level schema dengan composite FK `(foundation_id, id)` pada `000010+` dan pemisahan role `postren_platform_admin` (`TM-09`).
 
 ---
@@ -107,6 +107,6 @@ Bukti eksekusi v1.4: `go test -count=1 ./packages/config/... ./packages/infrastr
 | TM-06 | HIGH | Plaintext `session.token` di DB | Hanya SHA-256 hash di `session.token` | `VERIFIED` |
 | TM-07 | HIGH | Cross-tenant blind index correlation | HMAC tenant-scoped + `pii_key_version` | `VERIFIED` |
 | TM-08 | HIGH | Fail-open startup secrets | Fail-fast config validation (`production`) | `VERIFIED` |
-| TM-09 | HIGH | Super Admin `BYPASSRLS` access abuse | Pool/role terpisah, TOTP terenkripsi, impersonation + audit wajib, MFA enforcement di `POST /login`; rute enrollment/impersonasi masih tertunda | `PARTIAL` |
+| TM-09 | HIGH | Super Admin `BYPASSRLS` access abuse | Pool/role terpisah, TOTP terenkripsi, MFA enforcement, rute enrollment/confirm/impersonasi ber-guard peran + audit | `VERIFIED` (lokal) |
 
-Tujuh dari sembilan temuan CRITICAL/HIGH terverifikasi oleh test nyata per 30 November 2026. Dua yang belum: `TM-09` (`PARTIAL`) dan adapter storage S3/MinIO (`PARTIAL` — adapter terverifikasi, wiring HTTP tertunda). Tidak ada klaim `VERIFIED` untuk lingkungan staging/produksi; seluruh bukti berasal dari mesin pengembangan.
+Sembilan dari sembilan temuan CRITICAL/HIGH memiliki implementasi dan bukti test nyata per 30 November 2026. Semua status `VERIFIED` di atas **hanya berlaku untuk mesin pengembangan**: tidak ada klaim untuk staging/produksi, yayasan/peserta nyata, atau Safari/iOS asli. `BL-004` dan `BL-006` tetap terbuka.

@@ -50,7 +50,7 @@ func TestMFAEnrollmentEncryptsSecretAndVerifiesCode(t *testing.T) {
 
 	repo := pgrepo.NewMFARepository(testPool, protector)
 	svc := application.NewMFAService(repo, security.TOTP{}, time.Now)
-	secret, uri, err := svc.Enroll(tenantCtx, foundation.ID, "acc-mfa", "Postren", person.NIY)
+	secret, uri, err := svc.Enroll(tenantCtx, foundation.ID, person.ID, "Postren", person.NIY)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,21 +68,27 @@ func TestMFAEnrollmentEncryptsSecretAndVerifiesCode(t *testing.T) {
 	if _, err := readTx.Exec(ctx, "SELECT set_config('app.foundation_id', $1, true)", foundation.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := readTx.QueryRow(ctx, `SELECT mfa_secret, two_fa_enabled FROM account WHERE id = 'acc-mfa'`).Scan(&stored, &enabled); err != nil {
+	if err := readTx.QueryRow(ctx, `SELECT mfa_secret, two_fa_enabled FROM account WHERE user_id = $1`, person.ID).Scan(&stored, &enabled); err != nil {
 		t.Fatal(err)
 	}
-	if !enabled || !stored.Valid || strings.Contains(stored.String, secret) {
-		t.Fatal("secret was not stored encrypted or two_fa_enabled was not set")
+	if enabled || !stored.Valid || strings.Contains(stored.String, secret) {
+		t.Fatal("secret was not stored encrypted, or gate activated before confirmation")
 	}
 
 	code, err := totp.GenerateCode(secret, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Verify(tenantCtx, foundation.ID, "acc-mfa", code); err != nil {
+	if err := svc.Confirm(tenantCtx, foundation.ID, person.ID, code); err != nil {
 		t.Fatalf("valid TOTP code rejected: %v", err)
 	}
-	if err := svc.Verify(tenantCtx, foundation.ID, "acc-mfa", "000000"); !errors.Is(err, application.ErrMFAInvalidCode) {
+	if err := readTx.QueryRow(ctx, `SELECT two_fa_enabled FROM account WHERE user_id = $1`, person.ID).Scan(&enabled); err != nil {
+		t.Fatal(err)
+	}
+	if !enabled {
+		t.Fatal("gate was not activated after confirmation")
+	}
+	if err := svc.Verify(tenantCtx, foundation.ID, person.ID, "000000"); !errors.Is(err, application.ErrMFAInvalidCode) {
 		t.Fatalf("invalid TOTP code = %v", err)
 	}
 }

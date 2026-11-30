@@ -28,8 +28,14 @@ go test ./...  TEST_EXIT=0
 
 Skenario integrasi: PDF di-`Put` → kunci diawali `foundation-e2e/payment-proof/` → `Get` mengembalikan byte dan `application/pdf` identik → `Get`/`PresignGet` dengan tenant lain ditolak `ErrInvalidKey` → URL presigned di-`GET` via HTTP mengembalikan 200 dan byte identik.
 
-## 3. Batasan
+## 3. Rute HTTP
 
-- Adapter belum di-wire ke rute HTTP atau service aplikasi; belum ada endpoint unggah/unduh yang memanggilnya. Otorisasi pemanggil tetap wajib sebelum `PresignGet`.
+- `POST /app/files`: sesi + CSRF, multipart `file` dan `category`, validasi MIME + magic bytes oleh adapter, mengembalikan `{key}`.
+- `GET /app/files/*`: sesi + tenant, `Get` menolak kunci di luar prefix tenant, mengembalikan byte dengan `Content-Type` asli.
+- Eksekusi runtime lokal: upload PDF `201` dengan kunci `.../payment-proof/<uuid>`, unduh `200` `application/pdf`, byte identik.
+
+## 4. Batasan
+
 - MinIO lokal bukan bucket produksi terenkripsi dengan lifecycle/RPO. `BL-004` tetap OPEN.
-- Status threat model untuk storage menjadi `PARTIAL` (adapter terverifikasi, wiring HTTP tertunda), bukan `VERIFIED`.
+- Status `VERIFIED` berlaku untuk mesin pengembangan, bukan staging/produksi.
+- Tidak ada UI unggah/unduh; rute dipanggil langsung lewat HTTP.

@@ -24,6 +24,8 @@ func (f *fakeMFASecretStore) Load(_ context.Context, _, _ string) (string, error
 	return f.secret, nil
 }
 
+func (f *fakeMFASecretStore) Enable(context.Context, string, string) error { return nil }
+
 type fakeTOTP struct{}
 
 func (fakeTOTP) Generate(issuer, accountName string) (string, string, error) {
