@@ -159,7 +159,7 @@ func (s *S3Store) Get(ctx context.Context, foundationID, key string) ([]byte, st
 	if err != nil {
 		return nil, "", fmt.Errorf("storage get %s: %w", key, err)
 	}
-	defer obj.Close()
+	defer func() { _ = obj.Close() }()
 	data, err := io.ReadAll(obj)
 	if err != nil {
 		return nil, "", fmt.Errorf("storage read %s: %w", key, err)
