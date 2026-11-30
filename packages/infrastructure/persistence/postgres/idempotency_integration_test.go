@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"postren/packages/domain"
-	pgrepkg "postren/packages/infrastructure/persistence/postgres"
 	pgrepo "postren/packages/infrastructure/persistence/postgres"
 )
 
@@ -77,14 +76,14 @@ func TestIdempotencyPersistsAcrossRepositoryInstances(t *testing.T) {
 	}
 }
 
-func pgrepEntry(key string) pgrepkg.IdempotencyEntry {
-	return pgrepkg.IdempotencyEntry{
+func pgrepEntry(key string) pgrepo.IdempotencyEntry {
+	return pgrepo.IdempotencyEntry{
 		Key: key, Method: "POST", Path: "/api/v1/payments",
 		RequestHash: "hash-first", StatusCode: 201, ResponseBody: []byte(`{"ok":true}`),
 	}
 }
 
-func expiredEntry(key string) pgrepkg.IdempotencyEntry {
+func expiredEntry(key string) pgrepo.IdempotencyEntry {
 	e := pgrepEntry(key)
 	e.ExpiresAt = time.Now().Add(-time.Minute)
 	return e
