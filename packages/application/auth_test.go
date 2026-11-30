@@ -64,6 +64,57 @@ func newFixture(password string) (*AuthService, *memoryAccounts, *memorySessions
 	return svc, accounts, sessions, notifier, clock
 }
 
+type fakeMFA struct {
+	calls    int
+	wantCode string
+}
+
+func (f *fakeMFA) Verify(_ context.Context, _, _, code string) error {
+	f.calls++
+	if code != f.wantCode {
+		return errors.New("invalid code")
+	}
+	return nil
+}
+
+func TestLoginEnforcesMFAForPlatformAdmin(t *testing.T) {
+	hash, _ := HashPassword("secret")
+	accounts := &memoryAccounts{byNIY: map[string]*domain.LoginAccount{
+		"admin": {
+			Account: domain.Account{ID: "acc-admin", FoundationID: "foundation-1", PasswordHash: hash, TwoFAEnabled: true},
+			NIY:     "admin", Role: domain.RolePlatformAdmin,
+		},
+		"staff": {
+			Account: domain.Account{ID: "acc-staff", PasswordHash: hash},
+			NIY:     "staff", Role: domain.RoleStaff,
+		},
+	}}
+	sessions := &memorySessions{}
+	mfa := &fakeMFA{wantCode: "123456"}
+	svc := NewAuthService(accounts, sessions, &recordingNotifier{}, time.Now).WithMFA(mfa)
+	ctx := context.Background()
+
+	if _, err := svc.Login(ctx, "admin", "secret"); !errors.Is(err, ErrMFARequired) {
+		t.Fatalf("Login without second factor = %v, want ErrMFARequired", err)
+	}
+	if _, err := svc.LoginWithMFA(ctx, "admin", "secret", ""); !errors.Is(err, ErrMFARequired) {
+		t.Fatalf("empty MFA code = %v, want ErrMFARequired", err)
+	}
+	if _, err := svc.LoginWithMFA(ctx, "admin", "secret", "000000"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("wrong MFA code = %v, want ErrInvalidCredentials", err)
+	}
+	token, err := svc.LoginWithMFA(ctx, "admin", "secret", "123456")
+	if err != nil || token == "" {
+		t.Fatalf("valid MFA code: token=%q err=%v", token, err)
+	}
+	if sessions.issued != 1 || mfa.calls != 2 {
+		t.Fatalf("issued=%d mfa calls=%d", sessions.issued, mfa.calls)
+	}
+	if _, err := svc.LoginWithMFA(ctx, "staff", "secret", ""); err != nil {
+		t.Fatalf("non-privileged login blocked by MFA: %v", err)
+	}
+}
+
 func TestHashPasswordRoundTrip(t *testing.T) {
 	hash, err := HashPassword("secret")
 	if err != nil {
