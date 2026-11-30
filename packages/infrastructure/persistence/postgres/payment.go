@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
@@ -25,23 +26,43 @@ func (r *PaymentRepository) Append(ctx context.Context, payment *domain.PaymentL
 		if err := SetTenant(ctx, tx); err != nil {
 			return err
 		}
+		var err error
 		if hasColumn(ctx, tx, "payment_ledger", "invoice_id") {
-			_, err := tx.Exec(ctx, `
+			_, err = tx.Exec(ctx, `
 				INSERT INTO payment_ledger (id, foundation_id, user_id, invoice_id, amount, currency,
 				                            method, status, proof_ref, actor_id, reason, created_at)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 				payment.ID, payment.FoundationID, payment.UserID, nullIfEmpty(payment.InvoiceID),
 				payment.Amount, payment.Currency, payment.Method, payment.Status,
 				nullIfEmpty(payment.ProofRef), payment.ActorID, nullIfEmpty(payment.Reason), payment.CreatedAt)
+		} else {
+			_, err = tx.Exec(ctx, `
+				INSERT INTO payment_ledger (id, foundation_id, user_id, amount, currency,
+				                            method, status, proof_ref, actor_id, reason, created_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				payment.ID, payment.FoundationID, payment.UserID, payment.Amount, payment.Currency,
+				payment.Method, payment.Status, nullIfEmpty(payment.ProofRef), payment.ActorID,
+				nullIfEmpty(payment.Reason), payment.CreatedAt)
+		}
+		if err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `
-			INSERT INTO payment_ledger (id, foundation_id, user_id, amount, currency,
-			                            method, status, proof_ref, actor_id, reason, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-			payment.ID, payment.FoundationID, payment.UserID, payment.Amount, payment.Currency,
-			payment.Method, payment.Status, nullIfEmpty(payment.ProofRef), payment.ActorID,
-			nullIfEmpty(payment.Reason), payment.CreatedAt)
+		// Transactional producer: the event and its ledger row commit together.
+		if payment.Status != "recorded" {
+			return nil
+		}
+		payload, err := json.Marshal(map[string]any{
+			"event": "payment.recorded", "payment_id": payment.ID, "user_id": payment.UserID,
+			"invoice_id": payment.InvoiceID, "amount": payment.Amount,
+			"currency": payment.Currency, "method": payment.Method,
+		})
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO outbox_event (id, foundation_id, event_type, payload, status, expires_at)
+			VALUES ($1, $2, 'payment.recorded', $3::jsonb, 'pending', now() + interval '90 days')`,
+			idV7(), payment.FoundationID, string(payload))
 		return err
 	})
 }

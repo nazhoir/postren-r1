@@ -69,3 +69,12 @@ Menutup gap keamanan yang masih tercatat di `task-status.md` baris TASK-020, TAS
 - `go build ./...` dan `go test -count=1 ./...` exit 0.
 - CI 4/4 job SUCCESS setelah PR.
 - Tidak ada klaim `DONE` yang melampaui bukti; update status hanya untuk bagian yang terverifikasi.
+
+## WAVE 1 (30 November 2026)
+
+Melengkapi kontrak di atas tanpa migrasi atau dependency baru:
+
+1. Producer transaksional berada di `PaymentRepository.Append`: `payment_ledger` dan `outbox_event` untuk `payment.recorded` ditulis dalam satu transaksi yang sama.
+2. `OutboxEvent.ID` adalah ID baris outbox, **bukan** ID subscription. Deliverer tidak boleh meneruskannya ke `WebhookService.Deliver`. Seam baru `DeliverToFoundation(ctx, foundationID, eventType, payload)` mencari subscription aktif yang mengizinkan event.
+3. `OutboxRepository.Cleanup` menghapus `outbox_event` dan `idempotency_key` yang sudah `expires_at < now()`, dijalankan ticker 1 jam oleh startup worker. Tetap tidak berjalan bila worker disabled.
+4. Bukti eksekusi dan batasan fan-out/duplikat: `docs/technical/OUTBOX-END-TO-END-EVIDENCE.md`. TASK-020/051 tetap IN REVIEW.
