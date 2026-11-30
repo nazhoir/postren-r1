@@ -379,6 +379,7 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 		Consent:       consentService,
 		Users:         userService,
 		Auth:          authService,
+		Audit:         auditService,
 		Challenges:    challengeService,
 		Claim:         claimService,
 		Family:        familyService,
@@ -647,11 +648,16 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			foundationID, tenantErr := domain.TenantFromContext(tctx)
 			if tenantErr != nil {
 				errs["form"] = "Permintaan tidak dapat diproses."
-			} else if _, createErr := d.Organizations.CreateInstitution(tctx, foundationID, name, typ, level); createErr != nil {
+			} else if institution, createErr := d.Organizations.CreateInstitution(tctx, foundationID, name, typ, level); createErr != nil {
 				if errors.Is(createErr, domain.ErrConflict) {
 					errs["name"] = "Lembaga dengan nama tersebut sudah ada."
 				} else {
 					errs["form"] = "Lembaga gagal disimpan."
+				}
+			} else if d.Audit != nil {
+				if auditErr := d.Audit.Record(tctx, foundationID, userID, "institution.create", "institution", institution.ID,
+					"institution created", nil, map[string]any{"name": institution.Name, "type": institution.Type, "education_level": institution.EducationLevel}); auditErr != nil {
+					slog.Warn("institution_audit_failed", "request_id", observability.RequestID(c), "error", auditErr.Error())
 				}
 			}
 		}
@@ -1367,12 +1373,20 @@ func createPosition(tctx context.Context, c fiber.Ctx, d *api.Deps, name, origin
 		foundationID, tenantErr := domain.TenantFromContext(tctx)
 		if tenantErr != nil {
 			errs["form"] = "Permintaan tidak dapat diproses."
-		} else if _, createErr := d.Organizations.CreateFoundationPosition(tctx, foundationID, name); createErr != nil {
+		} else if position, createErr := d.Organizations.CreateFoundationPosition(tctx, foundationID, name); createErr != nil {
 			if errors.Is(createErr, domain.ErrConflict) {
 				errs["name"] = "Jabatan dengan nama tersebut sudah ada."
 				errs["position_name"] = errs["name"]
 			} else {
 				errs["form"] = "Jabatan gagal disimpan."
+			}
+		} else if d.Audit != nil {
+			_, actorID, sessErr := sessionTenantContext(c, d)
+			if sessErr == nil {
+				if auditErr := d.Audit.Record(tctx, foundationID, actorID, "position.create", "position", position.ID,
+					"position created", nil, map[string]any{"name": position.Name}); auditErr != nil {
+					slog.Warn("position_audit_failed", "request_id", observability.RequestID(c), "error", auditErr.Error())
+				}
 			}
 		}
 	}
