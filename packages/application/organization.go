@@ -29,11 +29,29 @@ type PositionLister interface {
 
 // OrganizationService manages the pilot foundation and its institutions.
 type OrganizationService struct {
-	repo FoundationRepository
+	repo  FoundationRepository
+	audit *AuditService
 }
 
 func NewOrganizationService(repo FoundationRepository) *OrganizationService {
 	return &OrganizationService{repo: repo}
+}
+
+// WithAudit attaches an AuditService so structural mutations are recorded in
+// the append-only audit log.
+func (s *OrganizationService) WithAudit(audit *AuditService) *OrganizationService {
+	s.audit = audit
+	return s
+}
+
+func (s *OrganizationService) recordAudit(ctx context.Context, foundationID, action, entity, entityID, reason string, before, after any) error {
+	if s.audit == nil {
+		return nil
+	}
+	if actor := domain.ActorFromContext(ctx); actor != "" {
+		return s.audit.Record(ctx, foundationID, actor, action, entity, entityID, reason, before, after)
+	}
+	return s.audit.RecordAnonymous(ctx, foundationID, action, entity, entityID, reason, before, after)
 }
 
 func (s *OrganizationService) CreateFoundation(ctx context.Context, name, subdomain string) (*domain.Foundation, error) {
@@ -66,6 +84,13 @@ func (s *OrganizationService) CreateInstitution(ctx context.Context, foundationI
 	if err := s.repo.CreateInstitution(ctx, institution); err != nil {
 		return nil, err
 	}
+	if err := s.recordAudit(ctx, foundationID, "institution.create", "institution", institution.ID, "institution created", nil, map[string]any{
+		"name":            institution.Name,
+		"type":            institution.Type,
+		"education_level": institution.EducationLevel,
+	}); err != nil {
+		return nil, err
+	}
 	return institution, nil
 }
 
@@ -79,6 +104,11 @@ func (s *OrganizationService) CreateFoundationPosition(ctx context.Context, foun
 		return nil, errors.New("position foundation and name are required")
 	}
 	if err := s.repo.CreatePosition(ctx, position); err != nil {
+		return nil, err
+	}
+	if err := s.recordAudit(ctx, foundationID, "position.create", "position", position.ID, "position created", nil, map[string]any{
+		"name": position.Name,
+	}); err != nil {
 		return nil, err
 	}
 	return position, nil

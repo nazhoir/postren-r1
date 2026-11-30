@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"postren/packages/domain"
 )
 
 var (
@@ -33,6 +35,7 @@ type MFAService struct {
 	store    MFASecretStore
 	verifier TOTPVerifier
 	now      func() time.Time
+	audit    *AuditService
 }
 
 func NewMFAService(store MFASecretStore, verifier TOTPVerifier, now func() time.Time) *MFAService {
@@ -40,6 +43,27 @@ func NewMFAService(store MFASecretStore, verifier TOTPVerifier, now func() time.
 		now = time.Now
 	}
 	return &MFAService{store: store, verifier: verifier, now: now}
+}
+
+// WithAudit attaches an AuditService so MFA enrollment and confirmation are
+// recorded in the append-only audit log without exposing secrets or URIs.
+func (s *MFAService) WithAudit(audit *AuditService) *MFAService {
+	s.audit = audit
+	return s
+}
+
+func (s *MFAService) recordAudit(ctx context.Context, foundationID, fallbackActor, action, entity, entityID, reason string, before, after any) error {
+	if s.audit == nil {
+		return nil
+	}
+	actor := domain.ActorFromContext(ctx)
+	if actor == "" {
+		actor = fallbackActor
+	}
+	if actor != "" {
+		return s.audit.Record(ctx, foundationID, actor, action, entity, entityID, reason, before, after)
+	}
+	return s.audit.RecordAnonymous(ctx, foundationID, action, entity, entityID, reason, before, after)
 }
 
 // Enroll stores a secret without activating the gate. The gate only opens
@@ -55,6 +79,9 @@ func (s *MFAService) Enroll(ctx context.Context, foundationID, userID, issuer, a
 	if err := s.store.Save(ctx, foundationID, userID, secret); err != nil {
 		return "", "", err
 	}
+	if err := s.recordAudit(ctx, foundationID, userID, "mfa.enroll", "account", userID, "mfa enrolled", nil, "enrolled"); err != nil {
+		return "", "", err
+	}
 	return secret, uri, nil
 }
 
@@ -63,7 +90,10 @@ func (s *MFAService) Confirm(ctx context.Context, foundationID, userID, code str
 	if err := s.Verify(ctx, foundationID, userID, code); err != nil {
 		return err
 	}
-	return s.store.Enable(ctx, foundationID, userID)
+	if err := s.store.Enable(ctx, foundationID, userID); err != nil {
+		return err
+	}
+	return s.recordAudit(ctx, foundationID, userID, "mfa.confirm", "account", userID, "mfa confirmed", nil, "enabled")
 }
 
 // Verify accepts a current TOTP code. Skew is owned by the verifier.
