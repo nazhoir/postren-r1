@@ -96,6 +96,9 @@ func (r *IdempotencyRepository) Put(ctx context.Context, entry IdempotencyEntry)
 func (r *IdempotencyRepository) DeleteExpired(ctx context.Context) (int64, error) {
 	var affected int64
 	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `DELETE FROM idempotency_key WHERE expires_at < now()`)
 		if err != nil {
 			return err
