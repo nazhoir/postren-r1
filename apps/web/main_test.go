@@ -500,3 +500,152 @@ func TestWebInstitutionAndPositionAuditNotDuplicated(t *testing.T) {
 		})
 	}
 }
+
+type fakePermRepo struct {
+	perms []domain.PositionPermission
+}
+
+func (r *fakePermRepo) ListByPosition(_ context.Context, foundationID, positionID string) ([]domain.PositionPermission, error) {
+	var out []domain.PositionPermission
+	for _, p := range r.perms {
+		if p.FoundationID == foundationID && p.PositionID == positionID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (r *fakePermRepo) ListByFoundation(_ context.Context, foundationID string) ([]domain.PositionPermission, error) {
+	var out []domain.PositionPermission
+	for _, p := range r.perms {
+		if p.FoundationID == foundationID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (r *fakePermRepo) ReplaceForPosition(context.Context, string, string, []domain.PositionPermission) error {
+	return nil
+}
+
+type fakePosLister struct {
+	positions []domain.Position
+}
+
+func (l *fakePosLister) ListPositions(context.Context) ([]domain.Position, error) {
+	return l.positions, nil
+}
+
+type fakeAssignReader struct {
+	byUser map[string][]domain.Assignment
+}
+
+func (a *fakeAssignReader) ListActiveAssignments(_ context.Context, userID string) ([]domain.Assignment, error) {
+	return a.byUser[userID], nil
+}
+
+func TestWebPermissionAllowedEnforcesGranularRBAC(t *testing.T) {
+	tctx := domain.WithTenant(context.Background(), "foundation-1")
+	permSvc := application.NewPermissionService(
+		&fakePermRepo{
+			perms: []domain.PositionPermission{
+				{ID: "pp1", FoundationID: "foundation-1", PositionID: "pos-teacher", Action: "attendance:record", Scope: "classroom", Effect: domain.EffectAllow},
+				{ID: "pp2", FoundationID: "foundation-1", PositionID: "pos-blocker", Action: "attendance:record", Scope: "classroom", Effect: domain.EffectDeny},
+				{ID: "pp3", FoundationID: "foundation-1", PositionID: "pos-head", Action: "academic:manage", Scope: "institution", Effect: domain.EffectAllow},
+			},
+		},
+		&fakePosLister{
+			positions: []domain.Position{
+				{ID: "pos-teacher", FoundationID: "foundation-1", Name: "Teacher"},
+				{ID: "pos-blocker", FoundationID: "foundation-1", Name: "Blocker"},
+				{ID: "pos-head", FoundationID: "foundation-1", Name: "Head"},
+			},
+		},
+		&fakeAssignReader{
+			byUser: map[string][]domain.Assignment{
+				"u-teacher": {{ID: "a1", FoundationID: "foundation-1", UserID: "u-teacher", InstitutionID: "inst-1", PositionID: "pos-teacher"}},
+				"u-denied": {
+					{ID: "a2", FoundationID: "foundation-1", UserID: "u-denied", InstitutionID: "inst-1", PositionID: "pos-teacher"},
+					{ID: "a3", FoundationID: "foundation-1", UserID: "u-denied", InstitutionID: "inst-1", PositionID: "pos-blocker"},
+				},
+				"u-head": {{ID: "a4", FoundationID: "foundation-1", UserID: "u-head", InstitutionID: "inst-1", PositionID: "pos-head"}},
+			},
+		},
+		time.Now,
+	)
+
+	teacherDeps := &api.Deps{
+		Users:       application.NewUserService(&roleFakeUserRepo{role: domain.RoleTeacher}, nil, time.Now),
+		Permissions: permSvc,
+	}
+	if !webPermissionAllowed(tctx, teacherDeps, "u-teacher", "attendance:record", domain.ScopeClassroom, "", domain.RoleStaff, domain.RoleTeacher) {
+		t.Fatal("teacher with attendance:record should be allowed")
+	}
+	if webPermissionAllowed(tctx, teacherDeps, "u-denied", "attendance:record", domain.ScopeClassroom, "", domain.RoleStaff, domain.RoleTeacher) {
+		t.Fatal("explicit deny should override base teacher role")
+	}
+
+	staffDeps := &api.Deps{
+		Users:       application.NewUserService(&roleFakeUserRepo{role: domain.RoleStaff}, nil, time.Now),
+		Permissions: permSvc,
+	}
+	if webPermissionAllowed(tctx, staffDeps, "u-head", "institution:manage", domain.ScopeFoundation, "", domain.RolePlatformAdmin, domain.RoleStaff) {
+		t.Fatal("staff without institution:manage permission should be denied")
+	}
+	if !webPermissionAllowed(tctx, staffDeps, "u-head", "academic:manage", domain.ScopeInstitution, "inst-1", domain.RolePlatformAdmin, domain.RoleStaff) {
+		t.Fatal("staff with academic:manage permission should be allowed")
+	}
+}
+
+func TestWebRoutesEnforceGranularPermissions(t *testing.T) {
+	sessions := &fakeSessionStore{sessions: map[string]string{"sess-head": "u-head"}}
+	permSvc := application.NewPermissionService(
+		&fakePermRepo{
+			perms: []domain.PositionPermission{
+				{ID: "pp1", FoundationID: "foundation-1", PositionID: "pos-head", Action: "academic:manage", Scope: "institution", Effect: domain.EffectAllow},
+			},
+		},
+		&fakePosLister{positions: []domain.Position{{ID: "pos-head", FoundationID: "foundation-1", Name: "Head"}}},
+		&fakeAssignReader{byUser: map[string][]domain.Assignment{
+			"u-head": {{ID: "a1", FoundationID: "foundation-1", UserID: "u-head", InstitutionID: "inst-1", PositionID: "pos-head"}},
+		}},
+		time.Now,
+	)
+	deps := &api.Deps{
+		Organizations: application.NewOrganizationService(fakeOrgRepo{}),
+		Sessions:      sessions,
+		Users:         application.NewUserService(&roleFakeUserRepo{role: domain.RoleStaff}, nil, time.Now),
+		Permissions:   permSvc,
+	}
+	app := newApp(testConfig(), deps)
+
+	postForm := func(path, body string) int {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Host = "pilot.postren.example"
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-CSRF-Token", "csrf-1")
+		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "csrf-1"})
+		req.AddCookie(&http.Cookie{Name: "session_id", Value: "sess-head"})
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	// Head has academic:manage only, so institution/position/staff/attendance writes return 403.
+	if got := postForm("/institutions", "name=SD+Baru&type=school&education_level=SD"); got != http.StatusForbidden {
+		t.Fatalf("POST /institutions status = %d, want 403", got)
+	}
+	if got := postForm("/institutions/positions", "name=Bendahara"); got != http.StatusForbidden {
+		t.Fatalf("POST /institutions/positions status = %d, want 403", got)
+	}
+	if got := postForm("/staff", "name=Bendahara"); got != http.StatusForbidden {
+		t.Fatalf("POST /staff status = %d, want 403", got)
+	}
+	if got := postForm("/attendance", "student_id=s1&date=2026-11-29&status=present"); got != http.StatusForbidden {
+		t.Fatalf("POST /attendance status = %d, want 403", got)
+	}
+}

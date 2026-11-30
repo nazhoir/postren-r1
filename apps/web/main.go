@@ -372,6 +372,9 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 		protector, turnstile, auditService, time.Now,
 	)
 	familyService := application.NewFamilyService(postgres.NewFamilyRepository(pool), auditService, time.Now)
+	permRepo := postgres.NewPositionPermissionRepository(pool)
+	permService := application.NewPermissionService(permRepo, postgres.NewOrganizationRepository(pool), permRepo, time.Now).
+		WithAudit(auditService)
 	return &api.Deps{
 		Readiness:     poolReadiness{pool: pool},
 		Idempotency:   postgres.NewIdempotencyRepository(pool, postgres.DefaultIdempotencyTTL),
@@ -395,6 +398,7 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 		KPI:            application.NewKPIService(postgres.NewKPIRepository(pool)),
 		Webhooks:       webhookService,
 		MFA:            mfaService,
+		Permissions:    permService,
 		Roles:          postgres.NewUserRepository(pool),
 		Impersonations: sessionRepo,
 		Files:          fileStore,
@@ -612,10 +616,18 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		if !webRoleAllowed(tctx, d, userID, domain.RolePlatformAdmin, domain.RoleStaff) {
+		formKind := c.FormValue("form")
+		action, scope, targetID := "institution:manage", domain.ScopeFoundation, ""
+		switch formKind {
+		case "position":
+			action, scope = "position:manage", domain.ScopeFoundation
+		case "academic_year":
+			action, scope, targetID = "academic:manage", domain.ScopeInstitution, strings.TrimSpace(c.FormValue("institution_id"))
+		}
+		if !webPermissionAllowed(tctx, d, userID, action, scope, targetID, domain.RolePlatformAdmin, domain.RoleStaff) {
 			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah struktur yayasan")
 		}
-		switch c.FormValue("form") {
+		switch formKind {
 		case "position":
 			name := c.FormValue("position_name")
 			if name == "" {
@@ -669,7 +681,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		if !webRoleAllowed(tctx, d, userID, domain.RolePlatformAdmin, domain.RoleStaff) {
+		if !webPermissionAllowed(tctx, d, userID, "position:manage", domain.ScopeFoundation, "", domain.RolePlatformAdmin, domain.RoleStaff) {
 			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah jabatan")
 		}
 		origin := "/institutions"
@@ -683,7 +695,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		if !webRoleAllowed(tctx, d, userID, domain.RolePlatformAdmin, domain.RoleStaff) {
+		if !webPermissionAllowed(tctx, d, userID, "academic:manage", domain.ScopeInstitution, strings.TrimSpace(c.FormValue("institution_id")), domain.RolePlatformAdmin, domain.RoleStaff) {
 			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah tahun ajaran")
 		}
 		return createAcademicYear(tctx, c, d, c.FormValue("institution_id"), c.FormValue("name"), secureCookies)
@@ -704,7 +716,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		if !webRoleAllowed(tctx, d, userID, domain.RolePlatformAdmin, domain.RoleStaff) {
+		if !webPermissionAllowed(tctx, d, userID, "position:manage", domain.ScopeFoundation, "", domain.RolePlatformAdmin, domain.RoleStaff) {
 			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah staf")
 		}
 		name := c.FormValue("position_name")
@@ -757,7 +769,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		if !webRoleAllowed(tctx, d, userID, domain.RoleStaff, domain.RoleTeacher) {
+		if !webPermissionAllowed(tctx, d, userID, "attendance:record", domain.ScopeClassroom, "", domain.RoleStaff, domain.RoleTeacher) {
 			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mencatat absensi")
 		}
 		studentID := strings.TrimSpace(c.FormValue("student_id"))
@@ -1162,6 +1174,26 @@ func webRoleAllowed(tctx context.Context, d *api.Deps, userID string, allowed ..
 		}
 	}
 	return false
+}
+
+// webPermissionAllowed enforces both canonical base role and granular
+// position_permission rules when PermissionService is configured.
+func webPermissionAllowed(tctx context.Context, d *api.Deps, userID, action string, scope domain.Scope, targetScopeID string, allowed ...string) bool {
+	if !webRoleAllowed(tctx, d, userID, allowed...) {
+		return false
+	}
+	if d.Permissions == nil {
+		return true
+	}
+	if role, err := d.Users.CurrentRole(tctx, userID); err == nil && role == domain.RolePlatformAdmin {
+		return true
+	}
+	foundationID, err := domain.TenantFromContext(tctx)
+	if err != nil {
+		return false
+	}
+	ok, err := d.Permissions.EvaluateUserPermission(tctx, foundationID, userID, action, scope, targetScopeID)
+	return err == nil && ok
 }
 
 // contextTeams turns real institutions into switcher options. The product name
