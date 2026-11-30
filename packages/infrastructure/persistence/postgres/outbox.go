@@ -126,3 +126,26 @@ func (r *OutboxRepository) DeadLetter(ctx context.Context, id, errText string) e
 		return err
 	})
 }
+
+// Cleanup purges expired outbox and idempotency rows. The platform pool skips
+// tenant GUCs; the outbox trigger rejects deletion before expires_at.
+func (r *OutboxRepository) Cleanup(ctx context.Context) (int64, error) {
+	var affected int64
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := setTenantIfPresent(ctx, tx); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM outbox_event WHERE expires_at < now()`)
+		if err != nil {
+			return err
+		}
+		affected = tag.RowsAffected()
+		tag, err = tx.Exec(ctx, `DELETE FROM idempotency_key WHERE expires_at < now()`)
+		if err != nil {
+			return err
+		}
+		affected += tag.RowsAffected()
+		return nil
+	})
+	return affected, err
+}

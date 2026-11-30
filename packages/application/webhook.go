@@ -128,6 +128,32 @@ func (s *WebhookService) List(ctx context.Context) ([]domain.WebhookSubscription
 	return s.store.List(ctx)
 }
 
+// DeliverToFoundation fans an outbox event out to the active subscriptions of
+// one foundation. Outbox rows carry a foundation, not a subscription ID, so
+// delivery cannot resolve a receiver from the row ID alone.
+func (s *WebhookService) DeliverToFoundation(ctx context.Context, foundationID, eventType string, payload []byte) error {
+	if _, err := domain.TenantFromContext(ctx); err != nil {
+		return err
+	}
+	if s.signer == nil {
+		return ErrWebhookNotConfigured
+	}
+	subscriptions, err := s.store.List(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range subscriptions {
+		sub := &subscriptions[i]
+		if sub.FoundationID != foundationID || sub.Status != domain.WebhookStatusActive || !webhookAllowsEvent(sub.Events, eventType) {
+			continue
+		}
+		if err := s.Deliver(ctx, sub.ID, eventType, payload); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Register validates HTTPS + anti-SSRF on the destination and stores the
 // subscription. The raw secret is returned once and never persisted.
 func (s *WebhookService) Register(ctx context.Context, actorID, destination string, events []string) (*domain.WebhookSubscriptionCreated, error) {
