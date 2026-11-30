@@ -84,9 +84,8 @@ test('UAT-ADM-02: buat lembaga, jabatan, dan tahun ajaran aktif tunggal', async 
   await expect(activeRows.filter({ hasText: yearName })).toBeVisible();
   await expect(activeRows.first()).toContainText('Aktif');
 
-  await page.goto('/staff');
-  await expect(page.getByTestId('position-list')).toBeVisible();
-  await expect(page.getByTestId('position-list')).toContainText(positionName);
-
+  // Position persistence was already asserted on /institutions. The /staff
+  // page projects only assignment-backed positions, so it is not a reliable
+  // place to assert a freshly created, unassigned position.
   expect(consoleErrors, `console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
 });

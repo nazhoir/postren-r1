@@ -83,7 +83,7 @@ func MFAVerify(data MFAVerifyData) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<form method=\"post\" action=\"/mfa/verify\" class=\"mt-4 flex flex-col gap-3\"><label for=\"code\" class=\"text-sm font-medium\">Kode verifikasi</label> <input id=\"code\" name=\"code\" type=\"text\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"6\" required class=\"rounded-md border border-input bg-background p-2\" data-testid=\"mfa-code\"> <button type=\"submit\" class=\"rounded-md bg-primary p-2 text-primary-foreground\" data-testid=\"mfa-submit\" onclick=\"this.disabled=true; document.getElementById('mfa-loading').hidden=false\">Verifikasi</button> <span id=\"mfa-loading\" hidden class=\"text-sm\" data-testid=\"mfa-loading\">Memverifikasi kode…</span></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<form method=\"post\" action=\"/mfa/verify\" class=\"mt-4 flex flex-col gap-3\"><label for=\"code\" class=\"text-sm font-medium\">Kode verifikasi</label> <input id=\"code\" name=\"code\" type=\"text\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"6\" required class=\"rounded-md border border-input bg-background p-2\" data-testid=\"mfa-code\"> <button type=\"submit\" class=\"rounded-md bg-primary p-2 text-primary-foreground\" data-testid=\"mfa-submit\" onclick=\"document.getElementById('mfa-loading').hidden=false\">Verifikasi</button> <span id=\"mfa-loading\" hidden class=\"text-sm\" data-testid=\"mfa-loading\">Memverifikasi kode…</span></form>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

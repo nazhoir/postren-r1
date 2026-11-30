@@ -69,4 +69,13 @@ func TestAuthChallengeRepositoryIssueVerifyAndReplay(t *testing.T) {
 	if _, err := svc.Verify(tenantCtx, foundation.ID, token, notifier.codes[0]); !errors.Is(err, application.ErrChallengeConsumed) {
 		t.Fatalf("replayed OTP = %v", err)
 	}
+
+	totpToken, err := svc.Issue(tenantCtx, foundation.ID, admin.ID, admin.NIY, "admin@pilot.example", "totp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	details, err := svc.Details(tenantCtx, foundation.ID, totpToken)
+	if err != nil || details.Method != "totp" {
+		t.Fatalf("totp challenge details = %+v err=%v", details, err)
+	}
 }

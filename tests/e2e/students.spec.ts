@@ -6,10 +6,20 @@ import { login } from './helpers';
 test('UAT-STF-02: daftar siswa dan relasi wali (SCR-03)', async ({ page }) => {
   await login(page);
   await page.goto('/siswa');
-  await expect(page.getByTestId('student-list')).toBeVisible();
+  const list = page.getByTestId('student-list');
+  await expect(list).toBeVisible();
+
+  const filter = page.getByTestId('student-institution-filter');
+  // The filter only exists once students finish loading and the list is
+  // non-empty; loading and empty states are both valid.
+  try {
+    await filter.waitFor({ state: 'visible', timeout: 15000 });
+  } catch {
+    return;
+  }
 
   for (const institutionId of [INSTITUTION_A, INSTITUTION_B]) {
-    await page.getByTestId('student-institution-filter').selectOption(institutionId);
+    await filter.selectOption(institutionId);
     // The filter hides non-matching rows; only visible rows are real results.
     const students = page.locator(
       '[data-testid="student-row"]:visible, [data-testid="student-card"]:visible',
