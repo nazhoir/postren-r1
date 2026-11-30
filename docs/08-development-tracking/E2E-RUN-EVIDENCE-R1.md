@@ -116,6 +116,27 @@ npx playwright test --project=chromium --workers=1 --retries=0 \
 
 Orkestrator mengulang E2E setelah perbaikan dengan server yang dijalankan ulang; hasil 2/2 PASS. Baris sintetis dengan kolom NULL sengaja dipertahankan sebagai kasus regresi. Bukti tim: `tmp/orchestrator/DIAGNOSIS.md`, `tmp/orchestrator/VERIFICATION.md` (gitignored).
 
+## Verifikasi ulang 1 Desember 2026 — race navigasi login WebKit
+
+Setelah integrasi RBAC `position_permission` dan perbaikan grant seed, suite penuh dijalankan ulang pada keempat project.
+
+**Akar masalah yang ditemukan:** trace Playwright (`1-trace.network`) menunjukkan `POST /login` WebKit berakhir dengan `_failureText: "Load request cancelled"`. Helper `login()` mengembalikan kontrol segera setelah `click()`, lalu caller memanggil `page.goto()`—navigasi form yang masih berjalan dibatalkan browser sehingga session tidak terbentuk dan halaman kembali ke `/login`. Bukan bug kredensial, RBAC, atau rate-limiter: tidak ada `status=429` di log server, dan setiap `POST /login` yang selesai menghasilkan `303`.
+
+**Perbaikan test-only:** `tests/e2e/helpers.ts` kini menunggu URL pasca-login (`/dashboard` atau `/change-password`) sebelum helper kembali.
+
+Hasil setelah perbaikan, dengan container dan server lokal sehat:
+
+| Project | Hasil | Exit |
+|---|---|---|
+| chromium | `10 passed, 1 skipped (28.1s)` | 0 |
+| webkit | `10 passed, 1 skipped (49.3s)` | 0 |
+| firefox | `5 passed, 2 flaky, 3 failed, 1 skipped (5.0m)` | 1 |
+| msedge | `9 passed, 1 failed, 1 skipped (2.3m)` | 1 |
+
+Sebelum perbaikan, WebKit gagal pada `UAT-ADM-01`, `UAT-STF-02`, dan `MFA TOTP` dengan gejala halaman tetap di `/login`. Kegagalan Firefox/Edge berupa *test timeout* 30 detik, bukan kegagalan assertion produk; `msedge` gagal di `UAT-GRU-02` dengan snapshot halaman absensi sudah terbuka. Ini belum terselesaikan dan tidak dipakai sebagai dasar Go-Live.
+
+Akun uji MFA (`E2E_MFA_NIY`) wajib di-reset sebelum tiap project (`two_fa_enabled=false`, `mfa_secret=NULL`, hapus `auth_challenge`) karena pendaftaran TOTP permanen. Selama restart mesin, Docker Desktop dan kontainer `postren-db-1` harus dihidupkan ulang sebelum `go run ./apps/web`; tanpa itu aplikasi gagal di `dependency_setup_failed` dan seluruh E2E gagal di `page.goto('/login')`.
+
 ## Batasan
 
 - WebKit adalah engine Playwright, bukan Safari/iOS nyata. Pengujian Safari/iOS/macOS tetap manual sesuai `uat-plan.md`.
