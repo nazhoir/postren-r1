@@ -59,7 +59,7 @@ func applyPoolDefaults(cfg *pgxpool.Config, opts PoolConfig) {
 	if minConns < 0 {
 		minConns = DefaultMinConns
 	}
-	if minConns == 0 && opts.MaxConns == 0 {
+	if minConns == 0 && opts.MaxConns <= 0 {
 		minConns = DefaultMinConns
 	}
 	if minConns > maxConns {
@@ -145,18 +145,43 @@ type Manager struct {
 }
 
 func NewManager(pool *pgxpool.Pool) *Manager {
+	if pool == nil {
+		return &Manager{}
+	}
 	return &Manager{beginner: pool}
 }
 
-// WithinTx commits fn's work, or rolls it back on any error. Queries inside fn
-// must use placeholders; this package contains no SQL to concatenate input into.
+// WithinTx commits fn's work, or rolls it back on any error or panic. Queries
+// inside fn must use placeholders; this package contains no SQL to concatenate input into.
 func (m *Manager) WithinTx(ctx context.Context, fn func(context.Context, pgx.Tx) error) error {
+	if m == nil || m.beginner == nil {
+		return errors.New("transaction manager has no pool")
+	}
+	if fn == nil {
+		return errors.New("transaction callback is nil")
+	}
 	tx, err := m.beginner.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
+
+	committed := false
+	rolledBack := false
+	defer func() {
+		if committed || rolledBack {
+			return
+		}
+		// Uncancelled bounded context ensures panics release pool connections and locks.
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rbCtx)
+	}()
+
 	if err := fn(ctx, tx); err != nil {
-		if rbErr := tx.Rollback(ctx); rbErr != nil {
+		rolledBack = true
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if rbErr := tx.Rollback(rbCtx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
 			return errors.Join(err, fmt.Errorf("rollback: %w", rbErr))
 		}
 		return err
@@ -164,5 +189,6 @@ func (m *Manager) WithinTx(ctx context.Context, fn func(context.Context, pgx.Tx)
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit transaction: %w", err)
 	}
+	committed = true
 	return nil
 }
