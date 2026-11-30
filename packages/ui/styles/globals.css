@@ -128,6 +128,16 @@
   body {
     @apply bg-background text-foreground;
   }
+  a[href], button, summary, select, label[for],
+  label:has(> input[type="checkbox"], > input[type="radio"]),
+  [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"],
+  input[type="checkbox"], input[type="radio"], input[type="file"],
+  input[type="submit"], input[type="button"], input[type="reset"], input[type="range"], input[type="color"] {
+    cursor: pointer;
+  }
+  :disabled, [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }
 
 /* R-03: touch targets stay at least 44px even where a preset sets h-7/h-9. */
@@ -139,4 +149,15 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

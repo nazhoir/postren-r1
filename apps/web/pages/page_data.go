@@ -156,6 +156,7 @@ type StaffData struct {
 	Teams        []sidebarblock.Team
 	FieldErrors  login.FieldErrors
 	Saved        bool
+	Loading      bool
 	ErrorMessage string
 }
 
@@ -178,6 +179,7 @@ type PrivacyData struct {
 	Audit              []ConsentEntryView
 	Teams              []sidebarblock.Team
 	Saved              bool
+	Loading            bool
 	ErrorMessage       string
 }
 

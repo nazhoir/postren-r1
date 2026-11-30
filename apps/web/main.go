@@ -979,13 +979,16 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/login")
 		}
-		message := "Kode baru telah dikirim."
+		statusMessage := "Kode baru telah dikirim."
+		errMessage := ""
 		if err := d.Challenges.Resend(tctx, tenantID(tctx), token, challenge.NIY, challenge.Email); err != nil {
-			message = "Kirim ulang belum tersedia. Tunggu sebentar sebelum mencoba lagi."
+			statusMessage = ""
+			errMessage = "Kirim ulang belum tersedia. Tunggu sebentar sebelum mencoba lagi."
 		}
 		return renderTempl(c, pages.MFAVerify(pages.MFAVerifyData{
-			Method: "email_otp", Message: message, Cooldown: "Pengiriman ulang dapat dilakukan setiap 60 detik.",
-			Expiry: "Kode berlaku selama 5 menit.",
+			Method: "email_otp", Message: errMessage, StatusMessage: statusMessage,
+			Cooldown: "Pengiriman ulang dapat dilakukan setiap 60 detik.",
+			Expiry:   "Kode berlaku selama 5 menit.",
 		}))
 	})
 
@@ -1022,7 +1025,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err := d.MFA.Confirm(tctx, tenantID(tctx), userID, c.FormValue("code")); err != nil {
 			return renderTempl(c, pages.SecuritySettings("", "", "Kode tidak valid. Coba lagi."))
 		}
-		return renderTempl(c, pages.SecuritySettings("", "", "MFA berhasil diaktifkan."))
+		return renderTempl(c, pages.SecuritySettings("", "", "", "MFA berhasil diaktifkan."))
 	})
 
 	// Q8: Browser-session API token issuance lives outside /api/v1 behind

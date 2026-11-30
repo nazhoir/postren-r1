@@ -34,7 +34,7 @@ templ NavUser(user User) {
 						<span class="truncate font-medium">{ user.Name }</span>
 						<span class="truncate text-xs">{ user.Email }</span>
 					</div>
-					@icon.ChevronsUpDown(icon.Props{Class: "ml-auto size-4"})
+					@icon.ChevronsUpDown(icon.Props{Class: "ml-auto size-4", Attributes: templ.Attributes{"aria-hidden": "true"}})
 				}
 				@dropdownmenu.Content(dropdownmenu.ContentProps{
 					Class:      "w-fit",
@@ -61,8 +61,8 @@ templ NavUser(user User) {
 						}
 					}
 					@dropdownmenu.Separator()
-					@dropdownmenu.Item(dropdownmenu.ItemProps{Href: "/login"}) {
-						@icon.LogOut()
+					@dropdownmenu.Item(dropdownmenu.ItemProps{Href: "/login", Class: "min-h-11"}) {
+						@icon.LogOut(icon.Props{Attributes: templ.Attributes{"aria-hidden": "true"}})
 						Keluar
 					}
 				}

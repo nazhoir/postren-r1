@@ -279,7 +279,7 @@ templ Trigger(props ...TriggerProps) {
 			data-disabled
 		}
 		tabindex={ utils.IfElse(m.first, "0", "-1") }
-		class={ utils.CN("hover:bg-muted aria-expanded:bg-muted rounded-none px-2 py-0.75 text-sm font-medium flex items-center outline-hidden select-none", p.Class) }
+		class={ utils.CN("hover:bg-muted aria-expanded:bg-muted rounded-none px-2 py-0.75 text-sm font-medium flex items-center focus-visible:ring-2 focus-visible:ring-ring outline-hidden select-none", p.Class) }
 		{ p.Attributes... }
 	>
 		{ children... }

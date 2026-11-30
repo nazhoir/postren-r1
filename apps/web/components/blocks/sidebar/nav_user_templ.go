@@ -167,7 +167,7 @@ func NavUser(user User) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = icon.ChevronsUpDown(icon.Props{Class: "ml-auto size-4"}).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = icon.ChevronsUpDown(icon.Props{Class: "ml-auto size-4", Attributes: templ.Attributes{"aria-hidden": "true"}}).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -329,7 +329,7 @@ func NavUser(user User) templ.Component {
 								}()
 							}
 							ctx = templ.InitializeContext(ctx)
-							templ_7745c5c3_Err = icon.LogOut().Render(ctx, templ_7745c5c3_Buffer)
+							templ_7745c5c3_Err = icon.LogOut(icon.Props{Attributes: templ.Attributes{"aria-hidden": "true"}}).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}
@@ -339,7 +339,7 @@ func NavUser(user User) templ.Component {
 							}
 							return nil
 						})
-						templ_7745c5c3_Err = dropdownmenu.Item(dropdownmenu.ItemProps{Href: "/login"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var17), templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = dropdownmenu.Item(dropdownmenu.ItemProps{Href: "/login", Class: "min-h-11"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var17), templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -385,7 +385,7 @@ func NavUser(user User) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\">\n\t\t// The pendant of useSidebar().isMobile in the block: the menu reads\n\t\t// its side when it opens, onMobileChange keeps it current until the\n\t\t// block is swapped out.\n\t\t// side={isMobile ? \"bottom\" : \"right\"}\n\t\t// The id names the menu popup, its positioner holds the side.\n\t\tconst menu = document.getElementById(\"sidebar-nav-user-menu\")?.parentElement;\n\t\twindow.templ.sidebar.onMobileChange((isMobile) => {\n\t\t\tif (!menu?.isConnected) return false;\n\t\t\tmenu.setAttribute(\"data-templ-side\", isMobile ? \"bottom\" : \"right\");\n\t\t});\n\t</script>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\">\r\n\t\t// The pendant of useSidebar().isMobile in the block: the menu reads\r\n\t\t// its side when it opens, onMobileChange keeps it current until the\r\n\t\t// block is swapped out.\r\n\t\t// side={isMobile ? \"bottom\" : \"right\"}\r\n\t\t// The id names the menu popup, its positioner holds the side.\r\n\t\tconst menu = document.getElementById(\"sidebar-nav-user-menu\")?.parentElement;\r\n\t\twindow.templ.sidebar.onMobileChange((isMobile) => {\r\n\t\t\tif (!menu?.isConnected) return false;\r\n\t\t\tmenu.setAttribute(\"data-templ-side\", isMobile ? \"bottom\" : \"right\");\r\n\t\t});\r\n\t</script>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
