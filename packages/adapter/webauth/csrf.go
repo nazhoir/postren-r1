@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	csrfCookieName = "csrf_token"
-	csrfHeaderName = "X-CSRF-Token"
-	sessionCookie  = "session_id"
+	csrfCookieName         = "csrf_token"
+	csrfHeaderName         = "X-CSRF-Token"
+	sessionCookie          = "session_id"
+	activeFoundationCookie = "active_foundation"
 )
 
 func newToken() (string, error) {
@@ -68,5 +69,22 @@ func NewSessionCookie(token string, secure bool) *fiber.Cookie {
 	return &fiber.Cookie{
 		Name: sessionCookie, Value: token, Path: "/",
 		HTTPOnly: true, Secure: secure, SameSite: "Strict",
+	}
+}
+
+// NewActiveFoundationCookie binds the switched foundation ID in an HttpOnly,
+// SameSite=Strict cookie.
+func NewActiveFoundationCookie(foundationID string, secure bool) *fiber.Cookie {
+	return &fiber.Cookie{
+		Name: activeFoundationCookie, Value: foundationID, Path: "/",
+		HTTPOnly: true, Secure: secure, SameSite: "Strict",
+	}
+}
+
+// ClearActiveFoundationCookie expires the active_foundation cookie immediately.
+func ClearActiveFoundationCookie(secure bool) *fiber.Cookie {
+	return &fiber.Cookie{
+		Name: activeFoundationCookie, Value: "", Path: "/",
+		HTTPOnly: true, Secure: secure, SameSite: "Strict", MaxAge: -1,
 	}
 }

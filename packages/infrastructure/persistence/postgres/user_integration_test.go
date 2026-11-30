@@ -170,3 +170,116 @@ func TestUserListToleratesNullBirthDate(t *testing.T) {
 		t.Fatalf("BirthDate = %v, want %v", dated.BirthDate, wantDate)
 	}
 }
+
+func TestHasActiveMembershipAndTenantIsolation(t *testing.T) {
+	resetDB(t)
+	ctx := context.Background()
+	foundA, err := testSvc.CreateFoundation(ctx, "Yayasan Mem A", "mem-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundB, err := testSvc.CreateFoundation(ctx, "Yayasan Mem B", "mem-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctxA := domain.WithTenant(ctx, foundA.ID)
+	ctxB := domain.WithTenant(ctx, foundB.ID)
+
+	instA, err := testSvc.CreateInstitution(ctxA, foundA.ID, "SD Mem", "school", "SD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	posA, err := testSvc.CreateFoundationPosition(ctxA, foundA.ID, "Staff")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	userRepo := pgrepo.NewUserRepository(testPool)
+	userSvc := application.NewUserService(userRepo, testProtector(t), time.Now)
+
+	// Seed users with explicit roles inside foundation A.
+	tx, err := testPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.foundation_id', $1, true)", foundA.ID); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO "user" (id, foundation_id, niy, name, email, role, updated_at)
+		VALUES
+			('u-staff', $1, '20261001', 'Staff Aktif', 'staff@mem-a.invalid', 'staff', now()),
+			('u-student', $1, '20261002', 'Siswa Aktif', 'siswa@mem-a.invalid', 'student', now()),
+			('u-banned', $1, '20261003', 'User Banned', 'banned@mem-a.invalid', 'staff', now()),
+			('u-deleted', $1, '20261004', 'User Deleted', 'deleted@mem-a.invalid', 'staff', now())`, foundA.ID); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE "user" SET banned = true, ban_expires = now() + interval '1 day' WHERE id = 'u-banned'`); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE "user" SET deleted_at = now() WHERE id = 'u-deleted'`); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Student without assignment rows is an active member of A, not B.
+	ok, err := userSvc.HasActiveMembership(ctxA, "u-student")
+	if err != nil || !ok {
+		t.Fatalf("student in A got %v err=%v, want true", ok, err)
+	}
+	ok, err = userSvc.HasActiveMembership(ctxB, "u-student")
+	if err != nil || ok {
+		t.Fatalf("student in B (RLS) got %v err=%v, want false", ok, err)
+	}
+
+	// Banned and soft-deleted users fail membership and role lookup.
+	if ok, err := userSvc.HasActiveMembership(ctxA, "u-banned"); err != nil || ok {
+		t.Fatalf("banned user membership = %v err=%v, want false", ok, err)
+	}
+	if _, err := userRepo.FindRoleByID(ctxA, "u-banned"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("banned user FindRoleByID err = %v, want ErrNotFound", err)
+	}
+	if ok, err := userSvc.HasActiveMembership(ctxA, "u-deleted"); err != nil || ok {
+		t.Fatalf("deleted user membership = %v err=%v, want false", ok, err)
+	}
+
+	// Expired assignment -> HasActiveMembership returns false and FindActiveAssignment returns ErrNotFound.
+	past := time.Now().AddDate(0, 0, -2)
+	yesterday := time.Now().AddDate(0, 0, -1)
+	if err := userSvc.Assign(ctxA, "u-staff", instA.ID, posA.ID, past, &yesterday); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := userSvc.HasActiveMembership(ctxA, "u-staff"); err != nil || ok {
+		t.Fatalf("expired assignment membership = %v err=%v, want false", ok, err)
+	}
+	if _, err := userSvc.ActiveAssignment(ctxA, "u-staff"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("expired FindActiveAssignment err = %v, want ErrNotFound", err)
+	}
+
+	// Future assignment -> also inactive.
+	tomorrow := time.Now().AddDate(0, 0, 1)
+	if err := userSvc.Assign(ctxA, "u-staff", instA.ID, posA.ID, tomorrow, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := userSvc.HasActiveMembership(ctxA, "u-staff"); err != nil || ok {
+		t.Fatalf("future assignment membership = %v err=%v, want false", ok, err)
+	}
+
+	// Active assignment -> membership true and ListActiveAssignments returns 1 row.
+	if err := userSvc.Assign(ctxA, "u-staff", instA.ID, posA.ID, past, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := userSvc.HasActiveMembership(ctxA, "u-staff"); err != nil || !ok {
+		t.Fatalf("active assignment membership = %v err=%v, want true", ok, err)
+	}
+	activeList, err := userRepo.ListActiveAssignments(ctxA, "u-staff")
+	if err != nil || len(activeList) != 1 {
+		t.Fatalf("ListActiveAssignments = %+v err=%v, want 1", activeList, err)
+	}
+}
