@@ -93,14 +93,14 @@ func TestNewPoolWithConfigIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("Ping failure on cancelled or expired ctx and bad URL", func(t *testing.T) {
-		cancelledCtx, cancel := context.WithCancel(context.Background())
+	t.Run("Ping failure on canceled or expired ctx and bad URL", func(t *testing.T) {
+		canceledCtx, cancel := context.WithCancel(context.Background())
 		cancel()
-		if pool, err := pgrepo.NewPoolWithConfig(cancelledCtx, testAppDSN, pgrepo.PoolConfig{MaxConns: 1}); err == nil {
+		if pool, err := pgrepo.NewPoolWithConfig(canceledCtx, testAppDSN, pgrepo.PoolConfig{MaxConns: 1}); err == nil {
 			pool.Close()
-			t.Fatal("expected error for cancelled context")
+			t.Fatal("expected error for canceled context")
 		} else if !errors.Is(err, context.Canceled) {
-			t.Fatalf("cancelled ctx err = %v, want context.Canceled", err)
+			t.Fatalf("canceled ctx err = %v, want context.Canceled", err)
 		}
 
 		expiredCtx, cancelExpired := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
