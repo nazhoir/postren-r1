@@ -418,3 +418,85 @@ func TestShutdownReleasesPort(t *testing.T) {
 	}
 	probe.Close()
 }
+
+type capturingAuditStore struct {
+	entries []*domain.AuditEntry
+}
+
+func (s *capturingAuditStore) Append(_ context.Context, entry *domain.AuditEntry) error {
+	copy := *entry
+	s.entries = append(s.entries, &copy)
+	return nil
+}
+
+func TestWebInstitutionAndPositionAuditNotDuplicated(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		formBody   string
+		wantAction string
+		wantEntity string
+	}{
+		{
+			name:       "POST /institutions records single institution.create audit via service",
+			path:       "/institutions",
+			formBody:   "name=MA+Al-Hidayah&type=madrasah&education_level=MA",
+			wantAction: "institution.create",
+			wantEntity: "institution",
+		},
+		{
+			name:       "POST /institutions/positions records single position.create audit via service",
+			path:       "/institutions/positions",
+			formBody:   "name=Bendahara",
+			wantAction: "position.create",
+			wantEntity: "position",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			auditStore := &capturingAuditStore{}
+			auditSvc := application.NewAuditService(auditStore, time.Now)
+			deps := &api.Deps{
+				Organizations: application.NewOrganizationService(fakeOrgRepo{}).WithAudit(auditSvc),
+				Users:         application.NewUserService(&roleFakeUserRepo{role: domain.RoleStaff}, nil, time.Now),
+				Sessions:      &fakeSessionStore{sessions: map[string]string{"staff-sess": "user-staff"}},
+				Audit:         auditSvc,
+			}
+			app := newApp(testConfig(), deps)
+
+			req := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.formBody))
+			req.Host = "pilot.postren.example"
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.AddCookie(&http.Cookie{Name: "session_id", Value: "staff-sess"})
+			req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "csrf-xyz"})
+			req.Header.Set("X-CSRF-Token", "csrf-xyz")
+
+			resp, err := app.Test(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+
+			if resp.StatusCode != http.StatusSeeOther {
+				t.Fatalf("status = %d, want 303", resp.StatusCode)
+			}
+			if len(auditStore.entries) != 1 {
+				t.Fatalf("audit entries = %d, want 1 (no duplication)", len(auditStore.entries))
+			}
+			got := auditStore.entries[0]
+			if got.FoundationID != "foundation-1" {
+				t.Errorf("foundation_id = %q, want %q", got.FoundationID, "foundation-1")
+			}
+			if got.ActorID != "user-staff" {
+				t.Errorf("actor_id = %q, want %q", got.ActorID, "user-staff")
+			}
+			if got.Action != tt.wantAction {
+				t.Errorf("action = %q, want %q", got.Action, tt.wantAction)
+			}
+			if got.Entity != tt.wantEntity {
+				t.Errorf("entity = %q, want %q", got.Entity, tt.wantEntity)
+			}
+		})
+	}
+}

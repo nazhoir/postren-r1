@@ -36,6 +36,7 @@ type TokenRevoker interface {
 type TokenService struct {
 	store TokenStore
 	now   Clock
+	audit *AuditService
 }
 
 func NewTokenService(store TokenStore, now Clock) *TokenService {
@@ -43,6 +44,27 @@ func NewTokenService(store TokenStore, now Clock) *TokenService {
 		now = time.Now
 	}
 	return &TokenService{store: store, now: now}
+}
+
+// WithAudit attaches an AuditService so token issuance and revocation are
+// recorded in the append-only audit log without exposing raw tokens or hashes.
+func (s *TokenService) WithAudit(audit *AuditService) *TokenService {
+	s.audit = audit
+	return s
+}
+
+func (s *TokenService) recordAudit(ctx context.Context, foundationID, fallbackActor, action, entity, entityID, reason string, before, after any) error {
+	if s.audit == nil {
+		return nil
+	}
+	actor := domain.ActorFromContext(ctx)
+	if actor == "" {
+		actor = fallbackActor
+	}
+	if actor != "" {
+		return s.audit.Record(ctx, foundationID, actor, action, entity, entityID, reason, before, after)
+	}
+	return s.audit.RecordAnonymous(ctx, foundationID, action, entity, entityID, reason, before, after)
 }
 
 // Issue returns the raw token once and stores only its hash.
@@ -66,6 +88,12 @@ func (s *TokenService) Issue(ctx context.Context, userID, foundationID string, t
 		ExpiresAt:    now.Add(ttl),
 	}
 	if err := s.store.Save(ctx, token); err != nil {
+		return "", nil, err
+	}
+	if err := s.recordAudit(ctx, foundationID, userID, "api_token.issue", "api_token", token.ID, "token issued", nil, map[string]any{
+		"user_id":    token.UserID,
+		"expires_at": token.ExpiresAt,
+	}); err != nil {
 		return "", nil, err
 	}
 	return raw, token, nil
@@ -110,27 +138,46 @@ func (s *TokenService) Revoke(ctx context.Context, id string) error {
 
 // RevokeWithReceipt marks a token as revoked and returns the updated token record.
 func (s *TokenService) RevokeWithReceipt(ctx context.Context, id string) (*domain.APIToken, error) {
+	var token *domain.APIToken
 	if revoker, ok := s.store.(TokenRevoker); ok {
 		if err := revoker.Revoke(ctx, id); err != nil {
 			return nil, err
 		}
-		token, err := s.store.FindByID(ctx, id)
+		found, err := s.store.FindByID(ctx, id)
 		if err != nil {
-			return &domain.APIToken{ID: id, RevokedAt: s.now()}, nil
+			token = &domain.APIToken{ID: id, RevokedAt: s.now()}
+		} else {
+			token = found
+			if token.RevokedAt.IsZero() {
+				token.RevokedAt = s.now()
+			}
 		}
+	} else {
+		found, err := s.store.FindByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		token = found
 		if token.RevokedAt.IsZero() {
 			token.RevokedAt = s.now()
+			if err := s.store.Save(ctx, token); err != nil {
+				return nil, err
+			}
 		}
-		return token, nil
 	}
-	token, err := s.store.FindByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if token.RevokedAt.IsZero() {
-		token.RevokedAt = s.now()
-		if err := s.store.Save(ctx, token); err != nil {
-			return nil, err
+	if s.audit != nil {
+		foundationID := token.FoundationID
+		if foundationID == "" {
+			if tid, err := domain.TenantFromContext(ctx); err == nil {
+				foundationID = tid
+			}
+		}
+		if foundationID != "" {
+			if err := s.recordAudit(ctx, foundationID, token.UserID, "api_token.revoke", "api_token", token.ID, "token revoked", nil, map[string]any{
+				"revoked_at": token.RevokedAt,
+			}); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return token, nil
