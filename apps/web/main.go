@@ -1201,14 +1201,6 @@ func hostTenantContext(c fiber.Ctx, d *api.Deps) (context.Context, error) {
 	return domain.WithTenant(c.Context(), foundation.ID), nil
 }
 
-func tenantContext(c fiber.Ctx, d *api.Deps) (context.Context, error) {
-	if c.Cookies("session_id") != "" && strings.TrimSpace(c.Cookies("active_foundation")) != "" {
-		tctx, _, err := resolveSessionTenant(c, d, c.Protocol() == "https")
-		return tctx, err
-	}
-	return hostTenantContext(c, d)
-}
-
 func authRedirectOrForbidden(c fiber.Ctx, err error) error {
 	if errors.Is(err, domain.ErrForbidden) {
 		return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "active foundation context is unauthorized or invalid")
