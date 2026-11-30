@@ -438,6 +438,12 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 	app.Post("/claim", ratelimit.Login(), func(c fiber.Ctx) error {
 		data := pages.ClaimData{SiteKey: cfg.TurnstileSiteKey, ConsentNote: consentNote}
+		code, nik, birthDate := c.FormValue("code"), c.FormValue("nik"), c.FormValue("birth_date")
+		data.Errors = login.ValidateClaim(code, nik, birthDate)
+		if len(data.Errors) > 0 {
+			data.ErrorMessage = "Periksa kembali isian klaim."
+			return renderTempl(c, pages.Claim(data))
+		}
 		if d == nil || d.Claim == nil {
 			data.ErrorMessage = "Layanan klaim belum tersedia."
 			return renderTempl(c, pages.Claim(data))
@@ -448,8 +454,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			return renderTempl(c, pages.Claim(data))
 		}
 		err = d.Claim.Claim(tctx,
-			c.FormValue("code"), c.FormValue("nik"), c.FormValue("birth_date"),
-			c.FormValue("cf-turnstile-response"))
+			code, nik, birthDate, c.FormValue("cf-turnstile-response"))
 		if err != nil {
 			data.ErrorMessage = "Klaim tidak dapat diproses. Periksa kode aktivasi, NIK, dan tanggal lahir."
 			return renderTempl(c, pages.Claim(data))

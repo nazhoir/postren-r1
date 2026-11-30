@@ -7,7 +7,16 @@ import (
 	"strings"
 
 	"github.com/a-h/templ"
+	"github.com/go-playground/validator/v10"
 )
+
+var formValidator = validator.New()
+
+type claimForm struct {
+	Code      string `validate:"required,min=4,max=128"`
+	NIK       string `validate:"required,min=12,max=20"`
+	BirthDate string `validate:"required"`
+}
 
 // FieldErrors maps a form field name to a user-facing error message.
 type FieldErrors map[string]string
@@ -27,6 +36,34 @@ func Validate(niy, password string) FieldErrors {
 	}
 	if strings.TrimSpace(password) == "" {
 		errs["password"] = "Password wajib diisi."
+	}
+	return errs
+}
+
+// ValidateClaim applies the shared validator/v10 rules to public claim input.
+// It checks shape only; identity matching remains in ClaimService.
+func ValidateClaim(code, nik, birthDate string) FieldErrors {
+	errs := FieldErrors{}
+	err := formValidator.Struct(claimForm{
+		Code: strings.TrimSpace(code), NIK: strings.TrimSpace(nik), BirthDate: strings.TrimSpace(birthDate),
+	})
+	if err == nil {
+		return errs
+	}
+	validationErrors, ok := err.(validator.ValidationErrors)
+	if !ok {
+		errs["form"] = "Form klaim tidak dapat diverifikasi."
+		return errs
+	}
+	for _, fieldErr := range validationErrors {
+		switch fieldErr.Field() {
+		case "Code":
+			errs["code"] = "Kode aktivasi wajib diisi (4 sampai 128 karakter)."
+		case "NIK":
+			errs["nik"] = "NIK wajib diisi (12 sampai 20 digit)."
+		case "BirthDate":
+			errs["birth_date"] = "Tanggal lahir wajib diisi."
+		}
 	}
 	return errs
 }

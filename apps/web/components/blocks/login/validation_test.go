@@ -32,6 +32,34 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestValidateClaim(t *testing.T) {
+	tests := []struct {
+		name      string
+		code      string
+		nik       string
+		birthDate string
+		want      []string
+	}{
+		{name: "valid", code: "claim-e2e-001", nik: "3207000000000015", birthDate: "1990-06-15"},
+		{name: "empty", want: []string{"code", "nik", "birth_date"}},
+		{name: "short code", code: "abc", nik: "3207000000000015", birthDate: "1990-06-15", want: []string{"code"}},
+		{name: "short nik", code: "claim-e2e-001", nik: "123", birthDate: "1990-06-15", want: []string{"nik"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			errs := ValidateClaim(tt.code, tt.nik, tt.birthDate)
+			if len(errs) != len(tt.want) {
+				t.Fatalf("errors = %v, want fields %v", errs, tt.want)
+			}
+			for _, field := range tt.want {
+				if !errs.Has(field) || errs[field] == "" {
+					t.Fatalf("missing or empty error for %q: %v", field, errs)
+				}
+			}
+		})
+	}
+}
+
 func TestAriaFor(t *testing.T) {
 	if len(AriaFor(FieldErrors{}, "niy")) != 0 {
 		t.Fatal("clean field should have no ARIA error attributes")

@@ -12,6 +12,7 @@ type ClaimData struct {
 	SiteKey      string
 	ErrorMessage string
 	ConsentNote  string
+	Errors       login.FieldErrors
 }
 
 // DashboardInstitution is one institution supplied by the caller.
