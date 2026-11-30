@@ -55,7 +55,11 @@ type Deps struct {
 	Payments      *application.PaymentService
 	Invoices      *application.InvoiceService
 	Attendance    *application.AttendanceService
+	Academic      *application.AcademicService
+	Consent       *application.ConsentService
 	PPDB          *application.PPDBService
+	Claim         *application.ClaimService
+	Family        *application.FamilyService
 	KPI           *application.KPIService
 	Webhooks      *application.WebhookService
 }
@@ -152,7 +156,7 @@ func requireIdempotencyKey(c fiber.Ctx) error {
 
 // bearerActor resolves the acting user from an opaque Bearer token. The API
 // never accepts a cookie or a client-supplied actor id.
-func bearerActor(c fiber.Ctx, ctx context.Context, deps *Deps) (string, error) {
+func bearerActor(ctx context.Context, c fiber.Ctx, deps *Deps) (string, error) {
 	authHeader := c.Get(fiber.HeaderAuthorization)
 	if !strings.HasPrefix(authHeader, "Bearer ") {
 		return "", errors.New("missing bearer token")
@@ -268,7 +272,7 @@ func revokeApiToken(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	if _, err := bearerActor(c, ctx, deps); err != nil {
+	if _, err := bearerActor(ctx, c, deps); err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
 	revoked, err := deps.Tokens.RevokeWithReceipt(ctx, c.Params("id"))
@@ -465,7 +469,7 @@ func decidePpdbApplication(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	actorID, err := bearerActor(c, ctx, deps)
+	actorID, err := bearerActor(ctx, c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
@@ -588,7 +592,7 @@ func recordPayment(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	actorID, err := bearerActor(c, ctx, deps)
+	actorID, err := bearerActor(ctx, c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
@@ -631,7 +635,7 @@ func refundPayment(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	actorID, err := bearerActor(c, ctx, deps)
+	actorID, err := bearerActor(ctx, c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
@@ -759,7 +763,7 @@ func recordAttendance(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	actorID, err := bearerActor(c, ctx, deps)
+	actorID, err := bearerActor(ctx, c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
@@ -841,7 +845,7 @@ func listWebhooks(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	if _, err := bearerActor(c, ctx, deps); err != nil {
+	if _, err := bearerActor(ctx, c, deps); err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
 	page, pageSize, err := parsePagination(c)
@@ -887,7 +891,7 @@ func createWebhook(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	actorID, err := bearerActor(c, ctx, deps)
+	actorID, err := bearerActor(ctx, c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
@@ -927,7 +931,7 @@ func deleteWebhook(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	actorID, err := bearerActor(c, ctx, deps)
+	actorID, err := bearerActor(ctx, c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
@@ -950,7 +954,7 @@ func rotateWebhook(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	actorID, err := bearerActor(c, ctx, deps)
+	actorID, err := bearerActor(ctx, c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}

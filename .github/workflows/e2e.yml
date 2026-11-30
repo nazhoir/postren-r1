@@ -1,0 +1,51 @@
+name: E2E (manual)
+
+# Manually dispatched only — not a required CI check (TASK-038, gate QA Reviewer).
+on:
+  workflow_dispatch:
+    inputs:
+      E2E_BASE_URL:
+        description: 'Alamat aplikasi staging yang sudah berjalan (webServer tidak dinyalakan)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    name: Playwright R1 (4 engine)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      E2E_BASE_URL: ${{ inputs.E2E_BASE_URL }}
+      E2E_NIY: ${{ secrets.E2E_NIY }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      E2E_CLAIM_CODE: ${{ secrets.E2E_CLAIM_CODE }}
+      E2E_CLAIM_NIK: ${{ secrets.E2E_CLAIM_NIK }}
+      E2E_CLAIM_BIRTH_DATE: ${{ secrets.E2E_CLAIM_BIRTH_DATE }}
+      E2E_NEW_PASSWORD: ${{ secrets.E2E_NEW_PASSWORD }}
+      E2E_INSTITUTION_NAME: ${{ secrets.E2E_INSTITUTION_NAME }}
+      E2E_POSITION_NAME: ${{ secrets.E2E_POSITION_NAME }}
+      E2E_ACADEMIC_YEAR_NAME: ${{ secrets.E2E_ACADEMIC_YEAR_NAME }}
+      E2E_ATTENDANCE_DATE: ${{ secrets.E2E_ATTENDANCE_DATE }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # msedge channel needs a system Edge; Playwright installs it here.
+      # WebKit here is Playwright's engine, not Safari — see tests/e2e/README.md.
+      - name: Install browsers
+        run: npm run e2e:install
+
+      - name: Run R1 suite
+        run: npm run e2e

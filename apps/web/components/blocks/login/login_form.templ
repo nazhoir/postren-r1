@@ -15,6 +15,12 @@ templ fieldError(errs FieldErrors, field string) {
 }
 
 templ LoginForm(errs FieldErrors) {
+	{{
+		niyAttrs := AriaFor(errs, "niy")
+		niyAttrs["data-testid"] = "login-niy"
+		passwordAttrs := AriaFor(errs, "password")
+		passwordAttrs["data-testid"] = "login-password"
+	}}
 	<div id="login-form" class="flex flex-col gap-6">
 		if len(errs) > 0 {
 			@alert.Alert(alert.Props{Variant: alert.VariantDestructive, Attributes: templ.Attributes{"aria-live": "polite"}}) {
@@ -48,7 +54,7 @@ templ LoginForm(errs FieldErrors) {
 								Name:        "niy",
 								Placeholder: "Masukkan NIY",
 								Required:    true,
-								Attributes:  AriaFor(errs, "niy"),
+								Attributes:  niyAttrs,
 							})
 							@fieldError(errs, "niy")
 						}
@@ -61,16 +67,16 @@ templ LoginForm(errs FieldErrors) {
 								Name:       "password",
 								Type:       "password",
 								Required:   true,
-								Attributes: AriaFor(errs, "password"),
+								Attributes: passwordAttrs,
 							})
 							@fieldError(errs, "password")
 						}
 						@field.Field() {
-							@button.Button(button.Props{Type: button.TypeSubmit}) {
+							@button.Button(button.Props{Type: button.TypeSubmit, Attributes: templ.Attributes{"data-testid": "login-submit"}}) {
 								Masuk
 							}
 							@field.Description(field.DescriptionProps{Class: "text-center"}) {
-								Belum punya akun? Hubungi admin lembaga.
+								Belum punya akun? <a href="/claim" class="underline underline-offset-4">Klaim akun baru</a>.
 							}
 						}
 					}

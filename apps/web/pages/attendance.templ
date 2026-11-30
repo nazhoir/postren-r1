@@ -1,0 +1,187 @@
+package pages
+
+import (
+	"postren/apps/web/components/blocks/login"
+	sidebarblock "postren/apps/web/components/blocks/sidebar"
+	"postren/apps/web/layouts"
+	"postren/packages/domain"
+	"postren/packages/ui/components/button"
+	"postren/packages/ui/components/card"
+	"postren/packages/ui/components/field"
+	"postren/packages/ui/components/icon"
+	"postren/packages/ui/components/input"
+	"postren/packages/ui/components/sidebar"
+	"postren/packages/ui/components/table"
+)
+
+templ Attendance(data AttendanceData) {
+	@layouts.Base("Absensi Siswa - Postren") {
+		@sidebar.Provider() {
+			@sidebarblock.AppSidebarWithTeams(domain.RoleStaff, data.Teams)
+			<div class="flex min-w-0 flex-1 flex-col">
+				<header class="flex h-16 shrink-0 items-center gap-2 border-b border-border">
+					<div class="flex items-center gap-2 px-4">
+						@sidebar.Trigger(sidebar.TriggerProps{Class: "-ml-1"})
+						<span class="text-sm font-medium">Absensi Siswa</span>
+					</div>
+				</header>
+				@sidebar.Inset(sidebar.InsetProps{ID: "main"}) {
+					<div class="flex flex-1 flex-col gap-6 p-4 pt-0" data-testid="attendance">
+						<h1 class="text-2xl font-semibold">Catat Absensi</h1>
+						if data.ErrorMessage != "" {
+							@errorNotice("", "Absensi gagal disimpan", data.ErrorMessage + " Periksa koneksi lalu coba lagi.")
+						} else {
+							@formError(data.FieldErrors)
+						}
+						if data.Loading {
+							@loadingNotice("Memuat daftar siswa untuk absensi...")
+						} else if data.ErrorMessage != "" {
+							@emptyNotice("attendance-empty", "Daftar siswa belum tersedia.", "Periksa koneksi lalu muat ulang halaman.", "/attendance", "Muat ulang")
+						} else if len(data.Students) == 0 {
+							@emptyNotice("attendance-empty", "Belum ada siswa pada lembaga ini.", "Pilih lembaga lain atau tambahkan siswa melalui Data Siswa.", "/siswa", "Buka Data Siswa")
+						} else {
+							<form method="post" action="/attendance" data-testid="attendance-form" class="flex flex-col gap-5 border border-border bg-card p-4 sm:p-6">
+								if data.Saved {
+									@savedNotice("attendance-saved", "Absensi berhasil disimpan.")
+								}
+								if data.Duplicate {
+									@errorNotice("attendance-duplicate-error", "Absensi sudah tercatat", "Siswa ini sudah memiliki catatan pada tanggal tersebut. Pilih tanggal lain.")
+								}
+								{{ institutionAttrs := login.AriaFor(data.FieldErrors, "institution_id") }}
+								{{ institutionAttrs["data-testid"] = "attendance-institution" }}
+								{{ institutionAttrs["onchange"] = "window.location.href='/attendance?institution_id=' + encodeURIComponent(this.value)" }}
+								@field.Field() {
+									@field.Label(field.LabelProps{For: "attendance-institution"}) {
+										Lembaga
+									}
+									<select id="attendance-institution" name="institution_id" class="h-11 min-h-11 w-full border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring" { institutionAttrs... }>
+										<option value="">Pilih lembaga</option>
+										for _, institution := range data.Institutions {
+											<option value={ institution.ID } selected?={ institution.ID == data.InstitutionID }>{ institution.Name }</option>
+										}
+									</select>
+									@fieldError(data.FieldErrors, "institution_id")
+								}
+								{{ dateAttrs := login.AriaFor(data.FieldErrors, "date") }}
+								{{ dateAttrs["data-testid"] = "attendance-date" }}
+								@field.Field() {
+									@field.Label(field.LabelProps{For: "attendance-date"}) {
+										Tanggal
+									}
+									@input.Input(input.Props{ID: "attendance-date", Name: "date", Type: "date", Class: "min-h-11", Value: data.Date, Required: true, Attributes: dateAttrs})
+									@fieldError(data.FieldErrors, "date")
+								}
+								{{ studentAttrs := login.AriaFor(data.FieldErrors, "student_id") }}
+								{{ studentAttrs["data-testid"] = "attendance-student" }}
+								@field.Field() {
+									@field.Label(field.LabelProps{For: "attendance-student"}) {
+										Siswa
+									}
+									<select id="attendance-student" name="student_id" class="h-11 min-h-11 w-full border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring" { studentAttrs... }>
+										<option value="">Pilih siswa</option>
+										for _, student := range data.Students {
+											<option value={ student.ID }>{ student.Name } ({ institutionName(student.InstitutionID, data.Institutions) })</option>
+										}
+									</select>
+									@fieldError(data.FieldErrors, "student_id")
+								}
+								@field.Field() {
+									@field.Label(field.LabelProps{For: "status-present"}) {
+										Status kehadiran
+									}
+									<div class="flex flex-wrap gap-2">
+										<label for="status-present" class="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-input px-3 text-sm">
+											<input type="radio" id="status-present" name="status" value="present" data-testid="attendance-present" class="size-5 accent-primary focus-visible:ring-2 focus-visible:ring-ring" />
+											Hadir
+										</label>
+										<label for="status-sick" class="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-input px-3 text-sm">
+											<input type="radio" id="status-sick" name="status" value="sick" class="size-5 accent-primary focus-visible:ring-2 focus-visible:ring-ring" />
+											Sakit
+										</label>
+										<label for="status-excused" class="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-input px-3 text-sm">
+											<input type="radio" id="status-excused" name="status" value="excused" class="size-5 accent-primary focus-visible:ring-2 focus-visible:ring-ring" />
+											Izin
+										</label>
+										<label for="status-absent" class="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-input px-3 text-sm">
+											<input type="radio" id="status-absent" name="status" value="absent" class="size-5 accent-primary focus-visible:ring-2 focus-visible:ring-ring" />
+											Alpa
+										</label>
+										<label for="status-late" class="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-input px-3 text-sm">
+											<input type="radio" id="status-late" name="status" value="late" class="size-5 accent-primary focus-visible:ring-2 focus-visible:ring-ring" />
+											Terlambat
+										</label>
+									</div>
+									@fieldError(data.FieldErrors, "status")
+								}
+								@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "attendance-submit"}}) {
+									Simpan absensi
+								}
+							</form>
+
+							<section class="flex flex-col gap-3" aria-labelledby="attendance-list-heading">
+								<h2 id="attendance-list-heading" class="text-lg font-semibold">Siswa pada lembaga ini</h2>
+								<div class="hidden sm:block">
+									@table.Table() {
+										@table.Header() {
+											@table.Row() {
+												@table.Head() {
+													Nama
+												}
+												@table.Head() {
+													Lembaga
+												}
+												@table.Head() {
+													Status
+												}
+											}
+										}
+										@table.Body() {
+											for _, student := range data.Students {
+												@table.Row() {
+													@table.Cell(table.CellProps{Class: "font-medium"}) {
+														{ student.Name }
+													}
+													@table.Cell() {
+														{ institutionName(student.InstitutionID, data.Institutions) }
+													}
+													@table.Cell() {
+														@attendanceStatus(student.Status)
+													}
+												}
+											}
+										}
+									}
+								</div>
+								<div class="grid gap-4 sm:hidden">
+									for _, student := range data.Students {
+										@card.Card(card.Props{Size: card.SizeSm, Attributes: templ.Attributes{"data-testid": "attendance-card"}}) {
+											@card.Content() {
+												<p class="font-semibold">{ student.Name }</p>
+												<p class="text-muted-foreground">{ institutionName(student.InstitutionID, data.Institutions) }</p>
+												@attendanceStatus(student.Status)
+											}
+										}
+									}
+								</div>
+							</section>
+						}
+					</div>
+				}
+			</div>
+		}
+	}
+}
+
+templ attendanceStatus(status string) {
+	if status == "" {
+		<span class="inline-flex items-center gap-2 text-sm text-muted-foreground">
+			@icon.CircleAlert(icon.Props{Class: "size-4", Attributes: templ.Attributes{"aria-hidden": "true"}})
+			Belum tercatat
+		</span>
+	} else {
+		<span class="inline-flex items-center gap-2 text-sm text-foreground">
+			@icon.CircleCheck(icon.Props{Class: "size-4 text-primary", Attributes: templ.Attributes{"aria-hidden": "true"}})
+			{ attendanceStatusLabel(status) }
+		</span>
+	}
+}

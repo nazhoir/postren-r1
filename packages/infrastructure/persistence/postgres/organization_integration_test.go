@@ -191,6 +191,39 @@ func TestInstitutionTenantIsolation(t *testing.T) {
 	}
 }
 
+func TestListPositionsTenantIsolation(t *testing.T) {
+	resetDB(t)
+	ctx := context.Background()
+	a, err := testSvc.CreateFoundation(ctx, "Yayasan Jabatan A", "jabatan-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := testSvc.CreateFoundation(ctx, "Yayasan Jabatan B", "jabatan-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctxA := domain.WithTenant(ctx, a.ID)
+	ctxB := domain.WithTenant(ctx, b.ID)
+	if _, err := testSvc.CreateFoundationPosition(ctxA, a.ID, "Kepala"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testSvc.CreateFoundationPosition(ctxB, b.ID, "Guru"); err != nil {
+		t.Fatal(err)
+	}
+
+	positionsA, err := testSvc.ListPositions(ctxA)
+	if err != nil || len(positionsA) != 1 || positionsA[0].Name != "Kepala" {
+		t.Fatalf("positions A = %+v err = %v", positionsA, err)
+	}
+	positionsB, err := testSvc.ListPositions(ctxB)
+	if err != nil || len(positionsB) != 1 || positionsB[0].Name != "Guru" {
+		t.Fatalf("positions B = %+v err = %v", positionsB, err)
+	}
+	if _, err := testSvc.ListPositions(ctx); !errors.Is(err, domain.ErrTenantMissing) {
+		t.Fatalf("no tenant context: got %v", err)
+	}
+}
+
 func TestFoundationDuplicateSubdomain(t *testing.T) {
 	resetDB(t)
 	ctx := context.Background()

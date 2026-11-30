@@ -8,41 +8,67 @@ import (
 	"postren/packages/ui/components/sidebar"
 )
 
+// Team is one selectable context. RoleLabel is the text shown under the name;
+// Plan stays for callers that still pass the older plan label.
 type Team struct {
-	Name string
-	Logo func(...icon.Props) templ.Component
-	Plan string
+	Name      string
+	Logo      func(...icon.Props) templ.Component
+	Plan      string
+	RoleLabel string
+	Active    bool
 }
 
-func teamLogoHidden(i int) string {
-	if i == 0 {
-		return ""
+func teamRoleLabel(team Team) string {
+	if team.RoleLabel != "" {
+		return team.RoleLabel
 	}
-	return " hidden"
+	return team.Plan
+}
+
+func activeTeamIndex(teams []Team) int {
+	for i, team := range teams {
+		if team.Active {
+			return i
+		}
+	}
+	return 0
+}
+
+func teamLogoHidden(hidden bool) string {
+	if hidden {
+		return " hidden"
+	}
+	return ""
 }
 
 templ TeamSwitcher(teams []Team) {
 	if len(teams) > 0 {
+		{{ active := activeTeamIndex(teams) }}
 		@sidebar.Menu() {
 			@sidebar.MenuItem() {
 				@dropdownmenu.DropdownMenu(dropdownmenu.Props{ID: "sidebar-team-menu"}) {
+					{{
+						triggerAttrs := dropdownmenu.Trigger(ctx)
+						triggerAttrs["aria-label"] = "Ganti konteks yayasan atau lembaga"
+						triggerAttrs["data-testid"] = "team-switcher"
+					}}
 					@sidebar.MenuButton(sidebar.MenuButtonProps{
 						Size:       sidebar.MenuButtonSizeLg,
-						Class:      "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground",
-						Attributes: dropdownmenu.Trigger(ctx),
+						Class:      "min-h-11 min-w-11 data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground",
+						Attributes: triggerAttrs,
 					}) {
 						<div class="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
 							// Render every logo up front; the page script shows the active one.
 							for i, team := range teams {
 								@team.Logo(icon.Props{
-									Class:      teamLogoHidden(i),
+									Class:      teamLogoHidden(i != active),
 									Attributes: templ.Attributes{"data-sidebar-team-logo": strconv.Itoa(i)},
 								})
 							}
 						</div>
 						<div class="grid flex-1 text-left text-sm leading-tight">
-							<span class="truncate font-medium" data-sidebar-team-name>{ teams[0].Name }</span>
-							<span class="truncate text-xs" data-sidebar-team-plan>{ teams[0].Plan }</span>
+							<span class="truncate font-medium" data-sidebar-team-name>{ teams[active].Name }</span>
+							<span class="truncate text-xs" data-sidebar-team-plan>{ teamRoleLabel(teams[active]) }</span>
 						</div>
 						@icon.ChevronsUpDown(icon.Props{Class: "ml-auto"})
 					}
@@ -54,15 +80,24 @@ templ TeamSwitcher(teams []Team) {
 					}) {
 						@dropdownmenu.Group() {
 							@dropdownmenu.Label(dropdownmenu.LabelProps{Class: "text-xs text-muted-foreground"}) {
-								Teams
+								Konteks, pengalihan yayasan menyusul
 							}
 							for i, team := range teams {
-								@dropdownmenu.Item(dropdownmenu.ItemProps{
-									Class: "gap-2 p-2",
-									Attributes: templ.Attributes{
+								{{
+									itemAttrs := templ.Attributes{
+										"data-testid":             "team-switcher-option",
 										"data-sidebar-team-index": strconv.Itoa(i),
-										"data-sidebar-team-plan":  team.Plan,
-									},
+										"data-sidebar-team-name":  team.Name,
+										"data-sidebar-team-label": teamRoleLabel(team),
+										"aria-disabled":           "true",
+									}
+									if i == active {
+										itemAttrs["aria-current"] = "true"
+									}
+								}}
+								@dropdownmenu.Item(dropdownmenu.ItemProps{
+									Class:      "min-h-11 gap-2 px-3 py-2",
+									Attributes: itemAttrs,
 								}) {
 									<div class="flex size-6 items-center justify-center rounded-md border">
 										@team.Logo()
@@ -80,6 +115,23 @@ templ TeamSwitcher(teams []Team) {
 		}
 	}
 	<script type="module" nonce={ templ.GetNonce(ctx) }>
+		document.addEventListener("click", (event) => {
+			if (!(event.target instanceof Element)) return;
+			const item = event.target.closest("#sidebar-team-menu [data-sidebar-team-index]");
+			if (!item) return;
+			const index = item.getAttribute("data-sidebar-team-index");
+			document.querySelectorAll("[data-sidebar-team-logo]").forEach((logo) => {
+				logo.classList.toggle("hidden", logo.getAttribute("data-sidebar-team-logo") !== index);
+			});
+			const nameEl = document.querySelector("[data-sidebar-team-name]");
+			const labelEl = document.querySelector("[data-sidebar-team-plan]");
+			if (nameEl) nameEl.textContent = item.getAttribute("data-sidebar-team-name") || "";
+			if (labelEl) labelEl.textContent = item.getAttribute("data-sidebar-team-label") || "";
+			document.querySelectorAll("#sidebar-team-menu [data-sidebar-team-index]").forEach((option) => {
+				option.removeAttribute("aria-current");
+			});
+			item.setAttribute("aria-current", "true");
+		});
 		// The pendant of useSidebar().isMobile in the block: the menu reads
 		// its side when it opens, onMobileChange keeps it current until the
 		// block is swapped out.

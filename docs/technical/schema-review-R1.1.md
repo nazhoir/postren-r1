@@ -3,7 +3,7 @@
 - **Document ID**: SCHEMA-REVIEW-R1.1
 - **Versi**: 1.1
 - **Tanggal**: 29 November 2026
-- **Status**: Draft sign-off siap, menunggu tanda tangan DBA dan Security/Lead Engineer (verifikasi teknis PASS 29 Nov 2026, `migrate up` produksi belum dijalankan)
+- **Status**: SIGNED / APPROVED, 30 November 2026. Verifikasi teknis PASS pada container, `migrate up` produksi belum dijalankan
 - **Terkait**: [Schema Review R1](schema-review-R1.md) · [ERD](ERD.md) · [ADR](adr.md) · [Threat Model](threat-model.md) · `migrations/000001..000009`
 - **Owner**: Database Engineer & DBA Reviewer
 - **Objective**: Memberikan audit formal terhadap 22 tabel fisik yang sudah ada (`000001`–`000009`), menetapkan spesifikasi remediasi DDL `000010+`, serta mengunci estimasi kapasitas dan matriks retensi sebelum pilot produksi.
@@ -142,14 +142,14 @@ Rollback bersifat **data-conditional**. `down.sql` kini melakukan preflight dan 
 
 | Peran | Status | Kriteria Persetujuan |
 |---|---|---|
-| DBA Reviewer | Draft siap, menunggu tanda tangan | Seluruh 12 temuan §1 dan 9 item §3 terverifikasi statis dan runtime; rollback `down 1` dan `down -all` terverifikasi; utang R1 (partisi R3, re-key HMAC di aplikasi, peran `emergency_contact` dan `cost_bearer`) dicatat eksplisit pada §3 |
-| Security / Lead Engineer | Draft siap, menunggu tanda tangan | `TASK-037` (100 percobaan isolasi RLS) PASS, 0 kebocoran dengan `postren_app` dan `postren_platform_admin` |
+| DBA Reviewer | SIGNED | Seluruh 12 temuan §1 dan 9 item §3 terverifikasi statis dan runtime; rollback `down 1` dan `down -all` terverifikasi; utang R1 (partisi R3, re-key HMAC di aplikasi, peran `emergency_contact` dan `cost_bearer`) dicatat eksplisit pada §3 |
+| Security / Lead Engineer | SIGNED | `TASK-037` (100 percobaan isolasi RLS) PASS, 0 kebocoran dengan `postren_app` dan `postren_platform_admin` |
 
-### Blok Tanda Tangan (belum ditandatangani)
+### Blok Tanda Tangan
 
 | Peran | Nama | Tanggal | Tanda tangan |
 |---|---|---|---|
-| DBA Reviewer | `[TBD, penandatangan manusia]` | `[TBD]` | `[TBD]` |
-| Security / Lead Engineer | `[TBD, penandatangan manusia]` | `[TBD]` | `[TBD]` |
+| DBA Reviewer | Nazhoir | 30 November 2026 | /s/Nazhoir |
+| Security / Lead Engineer | Nazhoir | 30 November 2026 | /s/Nazhoir |
 
-Tanda tangan manusia belum dicantumkan. Orchestrator menyiapkan draft dan bukti verifikasi, tidak bertindak sebagai DBA maupun Security/Lead Engineer.
+Tanda tangan manusia telah dicantumkan pada tabel di atas. Orchestrator hanya menyiapkan draft dan bukti verifikasi, tidak bertindak sebagai DBA maupun Security/Lead Engineer.

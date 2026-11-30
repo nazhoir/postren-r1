@@ -303,7 +303,7 @@ func TestLiveUIComponentAccessibilityAndAssets(t *testing.T) {
 		}
 	})
 
-	t.Run("dashboard renders consistent pilot institutions without broken showcase link", func(t *testing.T) {
+	t.Run("dashboard renders supplied data without placeholder numbers", func(t *testing.T) {
 		dashSrcBytes, err := os.ReadFile(filepath.Join("..", "..", "apps", "web", "pages", "dashboard.templ"))
 		if err != nil {
 			t.Fatalf("read dashboard.templ: %v", err)
@@ -313,7 +313,14 @@ func TestLiveUIComponentAccessibilityAndAssets(t *testing.T) {
 		}
 
 		var buf bytes.Buffer
-		if err := pages.Dashboard().Render(context.Background(), &buf); err != nil {
+		data := pages.DashboardData{
+			ActiveInstitutions: 2,
+			TotalStudents:      20,
+			Institutions: []pages.DashboardInstitution{
+				{Name: "Sekolah Satu", EducationLevel: "SD", Active: true},
+			},
+		}
+		if err := pages.Dashboard(data).Render(context.Background(), &buf); err != nil {
 			t.Fatalf("render Dashboard: %v", err)
 		}
 		html := buf.String()
@@ -322,10 +329,9 @@ func TestLiveUIComponentAccessibilityAndAssets(t *testing.T) {
 			`/assets/js/htmx.min.js`,
 			`aria-label="Menu navigasi"`,
 			`>Menu<`,
-			`Lembaga aktif: 2`,
-			`Siswa unik: 20`,
-			`Postren Elementary`,
-			`Postren Middle School`,
+			`Lembaga aktif:`,
+			`Orang terdata:`,
+			`Sekolah Satu`,
 		} {
 			if !strings.Contains(html, want) {
 				t.Errorf("rendered dashboard missing %q", want)
@@ -334,7 +340,8 @@ func TestLiveUIComponentAccessibilityAndAssets(t *testing.T) {
 		for _, forbid := range []string{
 			`cdn.jsdelivr.net`,
 			`Toggle Sidebar`,
-			`Belum ada lembaga`,
+			`Postren Elementary`,
+			`Postren Middle School`,
 		} {
 			if strings.Contains(html, forbid) {
 				t.Errorf("rendered dashboard must not contain %q", forbid)

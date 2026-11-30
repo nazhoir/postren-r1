@@ -18,10 +18,105 @@ import (
 	"postren/packages/config"
 	"postren/packages/domain"
 	"postren/packages/infrastructure/persistence/postgres"
+
+	"github.com/gofiber/fiber/v3"
 )
 
 func testConfig() config.Config {
 	return config.Config{AppEnv: "test", ShutdownTimeout: 2 * time.Second}
+}
+
+type roleFakeUserRepo struct {
+	role string
+}
+
+func (r *roleFakeUserRepo) Create(context.Context, *domain.User) error     { return nil }
+func (r *roleFakeUserRepo) CountByFoundation(context.Context) (int, error) { return 0, nil }
+func (r *roleFakeUserRepo) FindByNIKIndex(context.Context, []byte) (*domain.User, error) {
+	return nil, domain.ErrNotFound
+}
+func (r *roleFakeUserRepo) FindByNIY(context.Context, string) (*domain.User, error) {
+	return nil, domain.ErrNotFound
+}
+func (r *roleFakeUserRepo) List(context.Context) ([]domain.UserView, error)            { return nil, nil }
+func (r *roleFakeUserRepo) CreateAssignment(context.Context, *domain.Assignment) error { return nil }
+func (r *roleFakeUserRepo) FindActiveAssignment(context.Context, string) (*domain.Assignment, error) {
+	return nil, domain.ErrNotFound
+}
+func (r *roleFakeUserRepo) FindRoleByID(context.Context, string) (string, error) { return r.role, nil }
+
+func roleDeps(role string) *api.Deps {
+	return &api.Deps{Users: application.NewUserService(&roleFakeUserRepo{role: role}, nil, time.Now)}
+}
+
+func TestWebRoleAllowedFailClosed(t *testing.T) {
+	tctx := domain.WithTenant(context.Background(), "foundation-1")
+	cases := []struct {
+		name    string
+		deps    *api.Deps
+		userID  string
+		allowed []string
+		want    bool
+	}{
+		{"staff allowed for admin writes", roleDeps(domain.RoleStaff), "user-1", []string{domain.RolePlatformAdmin, domain.RoleStaff}, true},
+		{"teacher denied for admin writes", roleDeps(domain.RoleTeacher), "user-1", []string{domain.RolePlatformAdmin, domain.RoleStaff}, false},
+		{"guardian denied for attendance", roleDeps(domain.RoleGuardian), "user-1", []string{domain.RoleStaff, domain.RoleTeacher}, false},
+		{"teacher allowed for attendance", roleDeps(domain.RoleTeacher), "user-1", []string{domain.RoleStaff, domain.RoleTeacher}, true},
+		{"missing deps denied", nil, "user-1", []string{domain.RoleStaff}, false},
+		{"missing user denied", roleDeps(domain.RoleStaff), "", []string{domain.RoleStaff}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := webRoleAllowed(tctx, tc.deps, tc.userID, tc.allowed...); got != tc.want {
+				t.Fatalf("allowed = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFlashCannotBeForgedByQuery(t *testing.T) {
+	app := fiber.New()
+	app.Get("/saved", func(c fiber.Ctx) error {
+		if consumeFlash(c, "/saved", false) == "saved" {
+			return c.SendString("saved")
+		}
+		return c.SendString("plain")
+	})
+	app.Get("/issue", func(c fiber.Ctx) error {
+		return flashRedirect(c, "/saved", "saved", "", false)
+	})
+
+	forged, err := app.Test(httptest.NewRequest(http.MethodGet, "/saved?saved=1", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(forged.Body)
+	forged.Body.Close()
+	if string(body) != "plain" {
+		t.Fatalf("forged query produced %q", string(body))
+	}
+
+	issued, err := app.Test(httptest.NewRequest(http.MethodGet, "/issue", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := issued.Cookies()
+	issued.Body.Close()
+	if len(cookies) == 0 || cookies[0].Value == "" {
+		t.Fatalf("flash cookie missing: %v", cookies)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/saved", nil)
+	req.AddCookie(cookies[0])
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(body) != "saved" {
+		t.Fatalf("valid flash produced %q", string(body))
+	}
 }
 
 type fakeReadiness struct {
@@ -29,8 +124,8 @@ type fakeReadiness struct {
 	stats postgres.PoolStats
 }
 
-func (f fakeReadiness) Ping(context.Context) error       { return f.err }
-func (f fakeReadiness) PoolStats() postgres.PoolStats    { return f.stats }
+func (f fakeReadiness) Ping(context.Context) error    { return f.err }
+func (f fakeReadiness) PoolStats() postgres.PoolStats { return f.stats }
 
 type fakeOrgRepo struct{}
 
@@ -101,7 +196,11 @@ func TestHomeRenders(t *testing.T) {
 
 func TestHomeRedirectsInProduction(t *testing.T) {
 	prodCfg := config.Config{AppEnv: "production", ShutdownTimeout: 2 * time.Second}
-	app := newApp(prodCfg)
+	deps := &api.Deps{
+		Organizations: application.NewOrganizationService(fakeOrgRepo{}),
+		Sessions:      &fakeSessionStore{sessions: map[string]string{"active-session": "user-1"}},
+	}
+	app := newApp(prodCfg, deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	resp, err := app.Test(req)
@@ -114,6 +213,7 @@ func TestHomeRedirectsInProduction(t *testing.T) {
 	}
 
 	authReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	authReq.Host = "pilot.example.com"
 	authReq.AddCookie(&http.Cookie{Name: "session_id", Value: "active-session"})
 	resp2, err := app.Test(authReq)
 	if err != nil {

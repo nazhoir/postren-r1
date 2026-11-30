@@ -151,3 +151,54 @@ func TestFailuresOutsideWindowReset(t *testing.T) {
 		t.Fatalf("OTP sent before lockout: %d", len(notifier.codes))
 	}
 }
+
+func TestLoginRequiresPasswordChange(t *testing.T) {
+	svc, accounts, sessions, _, _ := newFixture("secret")
+	account := accounts.byNIY["123456"]
+	account.MustChangePassword = true
+
+	token, err := svc.Login(context.Background(), "123456", "secret")
+	if !errors.Is(err, ErrPasswordChangeRequired) || token == "" {
+		t.Fatalf("token=%q err=%v", token, err)
+	}
+	if sessions.issued != 1 {
+		t.Fatalf("forced-change session issued %d times, want 1", sessions.issued)
+	}
+}
+
+func TestChangePassword(t *testing.T) {
+	const newPassword = "a-very-long-new-password"
+	cases := []struct {
+		name          string
+		password      string
+		wantErr       error
+		wantMandatory bool
+	}{
+		{name: "success", password: newPassword, wantMandatory: false},
+		{name: "too short", password: "short", wantErr: ErrPasswordTooShort, wantMandatory: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, accounts, _, _, _ := newFixture("secret")
+			account := accounts.byNIY["123456"]
+			account.MustChangePassword = true
+
+			err := svc.ChangePassword(context.Background(), "123456", "secret", tc.password)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("change password: %v, want %v", err, tc.wantErr)
+			}
+			saved := accounts.byNIY["123456"]
+			if saved.MustChangePassword != tc.wantMandatory {
+				t.Fatalf("must_change_password = %v, want %v", saved.MustChangePassword, tc.wantMandatory)
+			}
+			if tc.wantErr == nil {
+				if !VerifyPassword(saved.PasswordHash, tc.password) {
+					t.Fatal("new password was not saved")
+				}
+				if _, err := svc.Login(context.Background(), "123456", tc.password); err != nil {
+					t.Fatalf("login with new password: %v", err)
+				}
+			}
+		})
+	}
+}

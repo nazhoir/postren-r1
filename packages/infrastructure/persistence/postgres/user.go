@@ -107,6 +107,23 @@ func (r *UserRepository) FindByNIY(ctx context.Context, niy string) (*domain.Use
 	return &user, err
 }
 
+// FindRoleByID resolves the canonical role of a user inside the tenant in ctx.
+func (r *UserRepository) FindRoleByID(ctx context.Context, userID string) (string, error) {
+	var role string
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			SELECT COALESCE(role, '') FROM "user"
+			WHERE id = $1 AND deleted_at IS NULL`, userID).Scan(&role)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", domain.ErrNotFound
+	}
+	return role, err
+}
+
 func (r *UserRepository) List(ctx context.Context) ([]domain.UserView, error) {
 	var result []domain.UserView
 	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {

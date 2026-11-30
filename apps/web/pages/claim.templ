@@ -1,0 +1,130 @@
+package pages
+
+import (
+	"postren/apps/web/layouts"
+	"postren/packages/ui/components/alert"
+	"postren/packages/ui/components/button"
+	"postren/packages/ui/components/card"
+	"postren/packages/ui/components/field"
+	"postren/packages/ui/components/icon"
+	"postren/packages/ui/components/input"
+)
+
+templ Claim(data ClaimData) {
+	@layouts.Base("Klaim Akun - Postren") {
+		<div class="flex min-h-svh flex-col">
+			<header class="flex h-16 shrink-0 items-center border-b border-border px-6">
+				<a href="/login" class="flex min-h-11 items-center gap-2 font-medium focus-visible:ring-2 focus-visible:ring-ring">
+					@icon.Logo()
+					Postren
+				</a>
+			</header>
+			<main id="main" class="flex flex-1 flex-col items-center justify-center gap-6 bg-muted px-4 py-10">
+				<h1 class="text-2xl font-semibold">Klaim Akun</h1>
+				<div class="w-full max-w-md">
+					@card.Card() {
+						@card.Header() {
+							@card.Title() {
+								Verifikasi identitas
+							}
+							@card.Description() {
+								Gunakan kode aktivasi dari lembaga, NIK, dan tanggal lahir yang tercatat.
+							}
+						}
+						@card.Content() {
+							if data.ErrorMessage != "" {
+								@alert.Alert(alert.Props{Variant: alert.VariantDestructive, Attributes: templ.Attributes{"aria-live": "polite"}}) {
+									@icon.CircleAlert(icon.Props{Class: "size-4", Attributes: templ.Attributes{"aria-hidden": "true"}})
+									@alert.Title() {
+										Klaim tidak dapat diproses
+									}
+									@alert.Description() {
+										{ data.ErrorMessage }
+									}
+								}
+							}
+							<!-- shortcut: native POST until the htmx layer is bundled locally -->
+							<form method="post" action="/claim" class="flex flex-col gap-6">
+								<fieldset class="flex flex-col gap-2">
+									<legend class="text-sm font-semibold">Pemberitahuan Privasi Pendidikan</legend>
+									<label class="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+										<input type="checkbox" id="privacy_notice" name="privacy_notice" value="yes" data-testid="privacy-notice" required class="mt-0.5 size-5 shrink-0 accent-primary focus-visible:ring-2 focus-visible:ring-ring"/>
+										<span class="text-sm leading-relaxed">Saya telah membaca dan memahami dasar pemrosesan data layanan pendidikan inti.</span>
+									</label>
+								</fieldset>
+								<fieldset class="flex flex-col gap-2">
+									<legend class="text-sm font-semibold">Persetujuan opsional</legend>
+									<p class="text-sm text-muted-foreground">Publikasi foto atau media dan integrasi pihak ketiga. Menolak memblokir pemrosesan opsional, layanan pendidikan inti tetap berjalan.</p>
+									if data.ConsentNote != "" {
+										<p class="text-sm text-muted-foreground">{ data.ConsentNote }</p>
+									}
+									<label class="flex min-h-11 cursor-pointer items-center gap-3">
+										<input type="radio" name="consent_optional" value="setuju" class="size-5 accent-primary focus-visible:ring-2 focus-visible:ring-ring"/>
+										<span class="text-sm">Setuju</span>
+									</label>
+									<label class="flex min-h-11 cursor-pointer items-center gap-3">
+										<input type="radio" name="consent_optional" value="tolak" class="size-5 accent-primary focus-visible:ring-2 focus-visible:ring-ring"/>
+										<span class="text-sm">Tolak, memblokir pemrosesan opsional</span>
+									</label>
+								</fieldset>
+								@field.Group() {
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "code"}) {
+											Kode Aktivasi atau OTP Email
+										}
+										@input.Input(input.Props{
+											ID:          "code",
+											Name:        "code",
+											Placeholder: "Masukkan kode dari lembaga",
+											Required:    true,
+											Attributes:  templ.Attributes{"data-testid": "claim-activation-code"},
+										})
+									}
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "nik"}) {
+											NIK
+										}
+										@input.Input(input.Props{
+											ID:          "nik",
+											Name:        "nik",
+											Placeholder: "Masukkan NIK sesuai data lembaga",
+											Required:    true,
+											Attributes:  templ.Attributes{"data-testid": "claim-nik"},
+										})
+									}
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "birth_date"}) {
+											Tanggal Lahir
+										}
+										@input.Input(input.Props{
+											ID:          "birth_date",
+											Name:        "birth_date",
+											Type:        "date",
+											Required:    true,
+											Attributes:  templ.Attributes{"data-testid": "claim-birth-date"},
+										})
+									}
+								}
+								if data.SiteKey != "" {
+									<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+									<div class="cf-turnstile" data-sitekey={ data.SiteKey } data-testid="claim-turnstile"></div>
+								} else {
+									<p class="flex items-start gap-2 text-sm text-muted-foreground">
+										@icon.Info(icon.Props{Class: "size-4 shrink-0", Attributes: templ.Attributes{"aria-hidden": "true"}})
+										<span>Verifikasi keamanan belum tersedia. Hubungi admin lembaga jika klaim tidak dapat dikirim.</span>
+									</p>
+								}
+								<input type="hidden" id="cf-turnstile-response" name="cf-turnstile-response"/>
+								@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11 w-full", Attributes: templ.Attributes{"data-testid": "claim-submit"}}) {
+									Klaim Akun
+								}
+								<a href="/login" class="min-h-11 text-center text-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring">Kembali ke masuk</a>
+							</form>
+						}
+					}
+				</div>
+			</main>
+			<footer class="border-t border-border px-6 py-4 text-sm text-muted-foreground">Postren</footer>
+		</div>
+	}
+}

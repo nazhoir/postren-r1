@@ -1,0 +1,326 @@
+package pages
+
+import (
+	"postren/apps/web/components/blocks/login"
+	sidebarblock "postren/apps/web/components/blocks/sidebar"
+	"postren/apps/web/layouts"
+	"postren/packages/domain"
+	"postren/packages/ui/components/alert"
+	"postren/packages/ui/components/badge"
+	"postren/packages/ui/components/button"
+	"postren/packages/ui/components/checkbox"
+	"postren/packages/ui/components/field"
+	"postren/packages/ui/components/icon"
+	"postren/packages/ui/components/input"
+	"postren/packages/ui/components/sidebar"
+	"postren/packages/ui/components/spinner"
+	"postren/packages/ui/components/table"
+)
+
+templ savedNotice(testID, message string) {
+	<div role="status" aria-live="polite" data-testid={ testID } class="flex items-center gap-2 border border-primary bg-card p-3 text-sm text-foreground">
+		@icon.CircleCheck(icon.Props{Class: "size-5 text-primary", Attributes: templ.Attributes{"aria-hidden": "true"}})
+		<span>{ message }</span>
+	</div>
+}
+
+templ errorNotice(testID, title, detail string) {
+	{{ attrs := templ.Attributes{"aria-live": "polite"} }}
+	if testID != "" {
+		{{ attrs["data-testid"] = testID }}
+	}
+	@alert.Alert(alert.Props{Variant: alert.VariantDestructive, Attributes: attrs}) {
+		@icon.CircleAlert(icon.Props{Class: "size-5", Attributes: templ.Attributes{"aria-hidden": "true"}})
+		@alert.Title() {
+			{ title }
+		}
+		@alert.Description() {
+			{ detail }
+		}
+	}
+}
+
+templ loadingNotice(message string) {
+	<div role="status" aria-live="polite" class="flex items-center gap-2 text-sm text-muted-foreground">
+		@spinner.Spinner()
+		<span>{ message }</span>
+	</div>
+}
+
+templ emptyNotice(testID, title, detail, href, action string) {
+	<div data-testid={ testID } class="flex flex-col items-start gap-2 border border-border bg-card p-6 text-sm">
+		@icon.Inbox(icon.Props{Class: "size-6 text-muted-foreground", Attributes: templ.Attributes{"aria-hidden": "true"}})
+		<p class="font-semibold">{ title }</p>
+		<p class="text-muted-foreground">{ detail }</p>
+		<a href={ templ.SafeURL(href) } class="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring">{ action }</a>
+	</div>
+}
+
+templ fieldErrorAs(errs login.FieldErrors, key, id string) {
+	if errs.Has(key) {
+		@field.Error(field.ErrorProps{ID: id, Attributes: templ.Attributes{"aria-live": "polite"}}) {
+			{ errs[key] }
+		}
+	}
+}
+
+templ fieldError(errs login.FieldErrors, name string) {
+	@fieldErrorAs(errs, name, name+"-error")
+}
+
+templ formError(errs login.FieldErrors) {
+	if errs.Has("form") {
+		@errorNotice("", "Perubahan gagal disimpan", errs["form"])
+	}
+}
+
+templ Institutions(data InstitutionsData) {
+	@layouts.Base("Manajemen Lembaga - Postren") {
+		@sidebar.Provider() {
+			@sidebarblock.AppSidebarWithTeams(domain.RoleStaff, data.Teams)
+			<div class="flex min-w-0 flex-1 flex-col">
+				<header class="flex h-16 shrink-0 items-center gap-2 border-b border-border">
+					<div class="flex items-center gap-2 px-4">
+						@sidebar.Trigger(sidebar.TriggerProps{Class: "-ml-1"})
+						<span class="text-sm font-medium">Manajemen Lembaga</span>
+					</div>
+				</header>
+				@sidebar.Inset(sidebar.InsetProps{ID: "main"}) {
+					<div class="flex flex-1 flex-col gap-6 p-4 pt-0" data-testid="institutions">
+						<h1 class="text-2xl font-semibold">Manajemen Lembaga</h1>
+						if data.ErrorMessage != "" {
+							@errorNotice("", "Data lembaga gagal dimuat", data.ErrorMessage + " Periksa koneksi lalu muat ulang halaman.")
+						} else {
+							@formError(data.FieldErrors)
+						}
+						if data.Loading {
+							@loadingNotice("Memuat daftar lembaga, jabatan, dan tahun ajaran...")
+						} else if data.ErrorMessage == "" {
+							<section class="flex flex-col gap-3" aria-labelledby="institution-list-heading">
+								<h2 id="institution-list-heading" class="text-lg font-semibold">Daftar lembaga</h2>
+								@table.Table(table.Props{Attributes: templ.Attributes{"data-testid": "institution-list"}}) {
+									@table.Header() {
+										@table.Row() {
+											@table.Head() {
+												Nama
+											}
+											@table.Head() {
+												Jenis
+											}
+											@table.Head() {
+												Jenjang
+											}
+										}
+									}
+									@table.Body() {
+										if len(data.Institutions) == 0 {
+											@table.Row() {
+												@table.Cell(table.CellProps{Class: "whitespace-normal text-center text-muted-foreground", Attributes: templ.Attributes{"colspan": "3"}}) {
+													Belum ada lembaga terdaftar untuk yayasan ini. Tambah lembaga pertama untuk memulai operasional.
+												}
+											}
+										} else {
+											for _, institution := range data.Institutions {
+												@table.Row() {
+													@table.Cell(table.CellProps{Class: "font-medium"}) {
+														{ institution.Name }
+													}
+													@table.Cell() {
+														{ institution.Type }
+													}
+													@table.Cell() {
+														{ institution.EducationLevel }
+													}
+												}
+											}
+										}
+									}
+								}
+							</section>
+
+							<section class="flex flex-col gap-4 border border-border bg-card p-4 sm:p-6" aria-labelledby="institution-create-heading">
+								<h2 id="institution-create-heading" class="text-lg font-semibold">Tambah lembaga</h2>
+								if data.Saved {
+									@savedNotice("institution-saved", "Data berhasil disimpan.")
+								}
+								{{ nameAttrs := login.AriaFor(data.FieldErrors, "name") }}
+								{{ nameAttrs["data-testid"] = "institution-name" }}
+								{{ typeAttrs := login.AriaFor(data.FieldErrors, "type") }}
+								{{ typeAttrs["data-testid"] = "institution-type" }}
+								{{ levelAttrs := login.AriaFor(data.FieldErrors, "education_level") }}
+								{{ levelAttrs["data-testid"] = "institution-education-level" }}
+								<form method="post" action="/institutions" id="institution-create" data-testid="institution-create" class="flex flex-col gap-4">
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "name"}) {
+											Nama lembaga
+										}
+										@input.Input(input.Props{ID: "name", Name: "name", Class: "min-h-11", Required: true, Attributes: nameAttrs})
+										@fieldError(data.FieldErrors, "name")
+									}
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "type"}) {
+											Jenis lembaga
+										}
+										@input.Input(input.Props{ID: "type", Name: "type", Class: "min-h-11", Required: true, Attributes: typeAttrs})
+										@fieldError(data.FieldErrors, "type")
+									}
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "education_level"}) {
+											Jenjang pendidikan
+										}
+										@input.Input(input.Props{ID: "education_level", Name: "education_level", Class: "min-h-11", Required: true, Attributes: levelAttrs})
+										@fieldError(data.FieldErrors, "education_level")
+									}
+									@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "institution-submit"}}) {
+										Simpan lembaga
+									}
+								</form>
+							</section>
+
+							<section class="flex flex-col gap-4 border border-border bg-card p-4 sm:p-6" aria-labelledby="position-list-heading">
+								<h2 id="position-list-heading" class="text-lg font-semibold">Jabatan</h2>
+								@table.Table(table.Props{Attributes: templ.Attributes{"data-testid": "position-list"}}) {
+									@table.Header() {
+										@table.Row() {
+											@table.Head() {
+												Nama jabatan
+											}
+										}
+									}
+									@table.Body() {
+										if len(data.Positions) == 0 {
+											@table.Row() {
+												@table.Cell(table.CellProps{Class: "whitespace-normal text-center text-muted-foreground"}) {
+													Belum ada jabatan operasional. Buat jabatan untuk mengatur izin spesifik.
+												}
+											}
+										} else {
+											for _, position := range data.Positions {
+												@table.Row() {
+													@table.Cell(table.CellProps{Class: "font-medium"}) {
+														{ position.Name }
+													}
+												}
+											}
+										}
+									}
+								}
+								{{ positionAttrs := login.AriaFor(data.FieldErrors, "position_name") }}
+								{{ positionAttrs["data-testid"] = "position-name" }}
+								<form method="post" action="/institutions/positions" data-testid="position-create" class="flex flex-col gap-4 sm:flex-row sm:items-end">
+									<input type="hidden" name="redirect" value="/institutions" />
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "position_name"}) {
+											Nama jabatan
+										}
+										@input.Input(input.Props{ID: "position_name", Name: "name", Class: "min-h-11", Required: true, Attributes: positionAttrs})
+										@fieldErrorAs(data.FieldErrors, "position_name", "position_name-error")
+										@fieldErrorAs(data.FieldErrors, "name", "position_name-error")
+									}
+									@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "position-submit"}}) {
+										Tambah jabatan
+									}
+								</form>
+								if data.Saved {
+									@savedNotice("position-saved", "Data berhasil disimpan.")
+								}
+							</section>
+
+							<section class="flex flex-col gap-4 border border-border bg-card p-4 sm:p-6" aria-labelledby="academic-year-list-heading">
+								<h2 id="academic-year-list-heading" class="text-lg font-semibold">Tahun ajaran</h2>
+								@table.Table(table.Props{Attributes: templ.Attributes{"data-testid": "academic-year-list"}}) {
+									@table.Header() {
+										@table.Row() {
+											@table.Head() {
+												Nama tahun ajaran
+											}
+											@table.Head() {
+												Status
+											}
+										}
+									}
+									@table.Body() {
+										if len(data.AcademicYears) == 0 {
+											@table.Row() {
+												@table.Cell(table.CellProps{Class: "whitespace-normal text-center text-muted-foreground", Attributes: templ.Attributes{"colspan": "2"}}) {
+													Belum ada tahun ajaran. Tambah tahun ajaran aktif untuk memulai operasional.
+												}
+											}
+										} else {
+											for _, year := range data.AcademicYears {
+												{{ rowAttrs := templ.Attributes{} }}
+												if year.Active {
+													{{ rowAttrs["data-testid"] = "academic-year-active-row" }}
+												}
+												@table.Row(table.RowProps{Attributes: rowAttrs}) {
+													@table.Cell(table.CellProps{Class: "font-medium"}) {
+														{ year.Name }
+													}
+													@table.Cell() {
+														if year.Active {
+															@badge.Badge(badge.Props{Variant: badge.VariantOutline}) {
+																@icon.CircleCheck(icon.Props{Class: "size-3.5 text-primary", Attributes: templ.Attributes{"aria-hidden": "true"}})
+																<span>Aktif</span>
+															}
+														} else {
+															@badge.Badge(badge.Props{Variant: badge.VariantSecondary}) {
+																@icon.CircleAlert(icon.Props{Class: "size-3.5 text-muted-foreground", Attributes: templ.Attributes{"aria-hidden": "true"}})
+																<span>Nonaktif</span>
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+								{{ yearAttrs := login.AriaFor(data.FieldErrors, "academic_year_name") }}
+								{{ yearAttrs["data-testid"] = "academic-year-name" }}
+								{{ yearInstitutionAttrs := login.AriaFor(data.FieldErrors, "institution_id") }}
+								{{ yearInstitutionAttrs["data-testid"] = "academic-year-institution" }}
+								{{ activeAttrs := login.AriaFor(data.FieldErrors, "active") }}
+								{{ activeAttrs["data-testid"] = "academic-year-active" }}
+								<form method="post" action="/institutions/academic-years" data-testid="academic-year-create" class="flex flex-col gap-4 sm:flex-row sm:items-end">
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "academic-year-institution"}) {
+											Lembaga
+										}
+										<select id="academic-year-institution" name="institution_id" class="h-11 min-h-11 w-full border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring" { yearInstitutionAttrs... }>
+											<option value="">Pilih lembaga</option>
+											for _, institution := range data.Institutions {
+												<option value={ institution.ID }>{ institution.Name }</option>
+											}
+										</select>
+										@fieldError(data.FieldErrors, "institution_id")
+									}
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "academic_year_name"}) {
+											Nama tahun ajaran
+										}
+										@input.Input(input.Props{ID: "academic_year_name", Name: "name", Class: "min-h-11", Required: true, Attributes: yearAttrs})
+										@fieldErrorAs(data.FieldErrors, "academic_year_name", "academic_year_name-error")
+										@fieldErrorAs(data.FieldErrors, "name", "academic_year_name-error")
+									}
+									@field.Field(field.Props{Orientation: field.OrientationHorizontal}) {
+										@checkbox.Checkbox(checkbox.Props{ID: "academic-year-active", Name: "active", Value: "true", DefaultChecked: true, Attributes: activeAttrs})
+										@field.Label(field.LabelProps{For: "academic-year-active"}) {
+											Jadikan aktif
+										}
+									}
+									if data.FieldErrors.Has("active") {
+										@field.Error(field.ErrorProps{ID: "active-error", Attributes: templ.Attributes{"aria-live": "polite"}}) {
+											{ data.FieldErrors["active"] }
+										}
+									}
+									@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "academic-year-submit"}}) {
+										Simpan tahun ajaran
+									}
+								</form>
+							</section>
+						}
+					</div>
+				}
+			</div>
+		}
+	}
+}

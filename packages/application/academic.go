@@ -14,6 +14,7 @@ import (
 type AcademicRepository interface {
 	CreateAcademicYear(ctx context.Context, year *domain.AcademicYear) error
 	ListAcademicYears(ctx context.Context, institutionID string) ([]domain.AcademicYear, error)
+	SetActiveAcademicYear(ctx context.Context, institutionID, yearID string) error
 	CreateClassroom(ctx context.Context, classroom *domain.Classroom) error
 	CreateSubject(ctx context.Context, subject *domain.Subject) error
 	CreateMajor(ctx context.Context, major *domain.Major) error
@@ -58,6 +59,16 @@ func (s *AcademicService) CreateAcademicYear(ctx context.Context, institutionID,
 
 func (s *AcademicService) ListAcademicYears(ctx context.Context, institutionID string) ([]domain.AcademicYear, error) {
 	return s.repo.ListAcademicYears(ctx, institutionID)
+}
+
+func (s *AcademicService) SetActiveAcademicYear(ctx context.Context, institutionID, yearID string) error {
+	if _, err := domain.TenantFromContext(ctx); err != nil {
+		return err
+	}
+	if institutionID == "" || yearID == "" {
+		return errors.New("academic year activation needs institution and year")
+	}
+	return s.repo.SetActiveAcademicYear(ctx, institutionID, yearID)
 }
 
 func (s *AcademicService) CreateClassroom(ctx context.Context, institutionID, academicYearID, name string, capacity int, homeroomTeacherID string) (*domain.Classroom, error) {

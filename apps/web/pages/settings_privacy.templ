@@ -1,0 +1,157 @@
+package pages
+
+import (
+	sidebarblock "postren/apps/web/components/blocks/sidebar"
+	"postren/apps/web/layouts"
+	"postren/packages/domain"
+	"postren/packages/ui/components/alertdialog"
+	"postren/packages/ui/components/button"
+	"postren/packages/ui/components/icon"
+	"postren/packages/ui/components/sidebar"
+	"postren/packages/ui/components/table"
+)
+
+templ Privacy(data PrivacyData) {
+	@layouts.Base("Privasi dan Hak Subjek Data - Postren") {
+		@sidebar.Provider() {
+			@sidebarblock.AppSidebarWithTeams(domain.RoleStaff, data.Teams)
+			<div class="flex min-w-0 flex-1 flex-col">
+				<header class="flex h-16 shrink-0 items-center gap-2 border-b border-border">
+					<div class="flex items-center gap-2 px-4">
+						@sidebar.Trigger(sidebar.TriggerProps{Class: "-ml-1"})
+						<span class="text-sm font-medium">Privasi dan Hak Subjek Data</span>
+					</div>
+				</header>
+				@sidebar.Inset(sidebar.InsetProps{ID: "main"}) {
+					<div class="flex flex-1 flex-col gap-6 p-4 pt-0" data-testid="privacy">
+						<h1 class="text-2xl font-semibold">Privasi dan Hak Subjek Data</h1>
+						if data.ErrorMessage != "" {
+							@errorNotice("", "Preferensi persetujuan gagal disimpan", data.ErrorMessage + " Coba lagi.")
+						} else {
+							if data.Saved {
+								@savedNotice("privacy-saved", "Preferensi persetujuan diperbarui. Perubahan dicatat dalam riwayat.")
+							}
+							<section class="flex flex-col gap-3" aria-labelledby="privacy-notice-heading">
+								<h2 id="privacy-notice-heading" class="text-lg font-semibold">Dasar pemrosesan pendidikan</h2>
+								<form method="post" action="/settings/privacy/consent" class="flex flex-col items-start gap-3 border border-border bg-card p-4 sm:flex-row sm:items-end">
+									<input type="hidden" name="purpose" value="privacy_notice" />
+									<input type="hidden" name="decision" value="grant" />
+									<label for="privacy_notice" class="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+										<input type="checkbox" id="privacy_notice" name="notice" value="yes" checked?={ data.NoticeAcknowledged } data-testid="privacy-notice" required class="mt-0.5 size-5 shrink-0 accent-primary focus-visible:ring-2 focus-visible:ring-ring" />
+										<span>
+											<span class="font-semibold">Pemberitahuan Privasi Pendidikan</span>
+											<span class="block text-muted-foreground">Postren memproses data pendidikan untuk penyelenggaraan lembaga. Tanda ini menunjukkan pemberitahuan telah dibaca dan dicatat.</span>
+										</span>
+									</label>
+									@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11"}) {
+										Simpan pemberitahuan
+									}
+								</form>
+							</section>
+
+							<section class="flex flex-col gap-4 border border-border bg-card p-4 sm:p-6" aria-labelledby="consent-purpose-heading">
+								<h2 id="consent-purpose-heading" class="text-lg font-semibold">Persetujuan opsional</h2>
+								<p class="text-sm text-muted-foreground">Persetujuan dapat dicabut kapan saja. Pencabutan langsung memblokir pemrosesan baru dan tercatat di bawah.</p>
+								<form method="post" action="/settings/privacy" class="flex flex-col gap-3">
+									for _, purpose := range data.Purposes {
+										if purpose.Optional {
+											<div data-testid="consent-purpose">
+												<label for={ "purpose-" + purpose.Purpose } class="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+													<input type="checkbox" id={ "purpose-" + purpose.Purpose } name="optional_purpose" value={ purpose.Purpose } checked?={ purpose.Granted } data-testid="consent-optional" class="mt-0.5 size-5 shrink-0 accent-primary focus-visible:ring-2 focus-visible:ring-ring" />
+													<span class="font-medium">{ purpose.Label }</span>
+												</label>
+											</div>
+										} else {
+											<div data-testid="consent-purpose" class="flex min-h-11 items-center gap-3 text-sm">
+												if data.NoticeAcknowledged {
+													@icon.CircleCheck(icon.Props{Class: "size-5 text-primary", Attributes: templ.Attributes{"aria-hidden": "true"}})
+													<span class="font-medium">{ purpose.Label }</span>
+													<span class="text-muted-foreground">Wajib, sudah tercatat</span>
+												} else {
+													@icon.CircleAlert(icon.Props{Class: "size-5 text-destructive", Attributes: templ.Attributes{"aria-hidden": "true"}})
+													<span class="font-medium">{ purpose.Label }</span>
+													<span class="text-muted-foreground">Wajib, belum tercatat</span>
+												}
+											</div>
+										}
+									}
+									@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11"}) {
+										Simpan preferensi
+									}
+								</form>
+								{{ declineAttrs := alertdialog.TriggerFor("consent-confirm-dialog") }}
+								{{ declineAttrs["data-testid"] = "consent-decline" }}
+								@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantDestructive, Class: "min-h-11", Attributes: declineAttrs}) {
+									Tolak persetujuan opsional
+								}
+							</section>
+
+							<section class="flex flex-col gap-3" aria-labelledby="consent-audit-heading">
+								<h2 id="consent-audit-heading" class="text-lg font-semibold">Riwayat persetujuan</h2>
+								if len(data.Audit) == 0 {
+									@emptyNotice("consent-empty", "Belum ada riwayat persetujuan.", "Perubahan preferensi akan tercatat di sini.", "/dashboard", "Kembali ke dashboard")
+								} else {
+									@table.Table(table.Props{Attributes: templ.Attributes{"data-testid": "consent-audit"}}) {
+										@table.Header() {
+											@table.Row() {
+												@table.Head() {
+													Tujuan
+												}
+												@table.Head() {
+													Status
+												}
+												@table.Head() {
+													Waktu pencatatan
+												}
+											}
+										}
+										@table.Body() {
+											for _, entry := range data.Audit {
+												@table.Row() {
+													@table.Cell(table.CellProps{Class: "font-medium"}) {
+														{ entry.Purpose }
+													}
+													@table.Cell() {
+														{ entry.Status }
+													}
+													@table.Cell() {
+														{ entry.RecordedAt }
+													}
+												}
+											}
+										}
+									}
+								}
+							</section>
+						}
+					</div>
+				}
+			</div>
+		}
+	}
+
+	@alertdialog.AlertDialog(alertdialog.Props{ID: "consent-confirm-dialog"}) {
+		@alertdialog.Content(alertdialog.ContentProps{Attributes: templ.Attributes{"data-testid": "consent-confirm-dialog"}}) {
+			@alertdialog.Header() {
+				@alertdialog.Title() {
+					Cabut persetujuan opsional?
+				}
+				@alertdialog.Description() {
+					Publikasi foto dan integrasi layanan opsional akan dihentikan untuk data baru. Penarikan ini tercatat dalam riwayat.
+				}
+			}
+			@alertdialog.Footer() {
+				@alertdialog.Cancel(alertdialog.CancelProps{}) {
+					Batal
+				}
+				<form method="post" action="/settings/privacy">
+					<input type="hidden" name="revoke" value="optional_media" />
+					<input type="hidden" name="revoke" value="optional_third_party" />
+					@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "consent-confirm", "data-slot": "alert-dialog-action"}}) {
+						Tolak dan cabut
+					}
+				</form>
+			}
+		}
+	}
+}

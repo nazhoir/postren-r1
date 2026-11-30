@@ -30,6 +30,41 @@ var data = struct {
 			},
 		},
 		{
+			Title: "Lembaga", URL: "/institutions", Icon: icon.Building2,
+			Roles: []string{domain.RoleStaff},
+			Items: []NavMainSubItem{
+				{Title: "Manajemen lembaga", URL: "/institutions"},
+			},
+		},
+		{
+			Title: "SDM", URL: "/staff", Icon: icon.Users,
+			Roles: []string{domain.RoleStaff},
+			Items: []NavMainSubItem{
+				{Title: "Jabatan dan penugasan", URL: "/staff"},
+			},
+		},
+		{
+			Title: "Siswa", URL: "/siswa", Icon: icon.GraduationCap,
+			Roles: []string{domain.RoleStaff, domain.RoleTeacher},
+			Items: []NavMainSubItem{
+				{Title: "Data siswa", URL: "/siswa"},
+			},
+		},
+		{
+			Title: "Absensi", URL: "/attendance", Icon: icon.ClipboardList,
+			Roles: []string{domain.RoleStaff, domain.RoleTeacher},
+			Items: []NavMainSubItem{
+				{Title: "Catat absensi", URL: "/attendance"},
+			},
+		},
+		{
+			Title: "Privasi", URL: "/settings/privacy", Icon: icon.Shield,
+			Roles: []string{domain.RoleStaff},
+			Items: []NavMainSubItem{
+				{Title: "Hak subjek data", URL: "/settings/privacy"},
+			},
+		},
+		{
 			Title: "Beranda", URL: "/", Icon: icon.House,
 			Items: []NavMainSubItem{
 				{Title: "Komponen", URL: "/"},
@@ -46,6 +81,10 @@ var data = struct {
 }
 
 templ AppSidebar(role string, props ...sidebar.Props) {
+	@AppSidebarWithTeams(role, data.Teams, props...)
+}
+
+templ AppSidebarWithTeams(role string, teams []Team, props ...sidebar.Props) {
 	{{ var p sidebar.Props }}
 	if len(props) > 0 {
 		{{ p = props[0] }}
@@ -55,7 +94,7 @@ templ AppSidebar(role string, props ...sidebar.Props) {
 	}
 	@sidebar.Sidebar(p) {
 		@sidebar.Header() {
-			@TeamSwitcher(data.Teams)
+			@TeamSwitcher(teams)
 		}
 		@sidebar.Content() {
 			@NavMain(NavForRole(data.NavMain, role))
