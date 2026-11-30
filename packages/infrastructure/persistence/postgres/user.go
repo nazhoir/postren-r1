@@ -108,7 +108,7 @@ func (r *UserRepository) FindByNIY(ctx context.Context, niy string) (*domain.Use
 	return &user, err
 }
 
-// FindRoleByID resolves the canonical role of a user inside the tenant in ctx.
+// FindRoleByID resolves the canonical role of an active, unbanned user inside the tenant in ctx.
 func (r *UserRepository) FindRoleByID(ctx context.Context, userID string) (string, error) {
 	var role string
 	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
@@ -117,12 +117,65 @@ func (r *UserRepository) FindRoleByID(ctx context.Context, userID string) (strin
 		}
 		return tx.QueryRow(ctx, `
 			SELECT COALESCE(role, '') FROM "user"
-			WHERE id = $1 AND deleted_at IS NULL`, userID).Scan(&role)
+			WHERE id = $1
+			  AND deleted_at IS NULL
+			  AND (banned IS NOT TRUE OR (ban_expires IS NOT NULL AND ban_expires <= now()))`, userID).Scan(&role)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", domain.ErrNotFound
 	}
 	return role, err
+}
+
+// HasActiveMembership verifies userID exists in the ctx foundation, is not
+// deleted or currently banned, has a canonical role, and—when assignment rows
+// exist for that user in the foundation—holds at least one currently active
+// assignment.
+func (r *UserRepository) HasActiveMembership(ctx context.Context, userID string) (bool, error) {
+	var active bool
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		var role string
+		err := tx.QueryRow(ctx, `
+			SELECT COALESCE(role, '') FROM "user"
+			WHERE id = $1
+			  AND deleted_at IS NULL
+			  AND (banned IS NOT TRUE OR (ban_expires IS NOT NULL AND ban_expires <= now()))`, userID).Scan(&role)
+		if errors.Is(err, pgx.ErrNoRows) {
+			active = false
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !domain.IsCanonicalRole(role) {
+			active = false
+			return nil
+		}
+
+		var totalAssignments, activeAssignments int
+		if err := tx.QueryRow(ctx, `
+			SELECT
+				COUNT(*),
+				COUNT(*) FILTER (
+					WHERE deleted_at IS NULL
+					  AND valid_from <= CURRENT_DATE
+					  AND (valid_until IS NULL OR valid_until >= CURRENT_DATE)
+				)
+			FROM assignment
+			WHERE user_id = $1`, userID).Scan(&totalAssignments, &activeAssignments); err != nil {
+			return err
+		}
+		if totalAssignments > 0 {
+			active = activeAssignments > 0
+			return nil
+		}
+		active = true
+		return nil
+	})
+	return active, err
 }
 
 func (r *UserRepository) List(ctx context.Context) ([]domain.UserView, error) {
@@ -177,6 +230,7 @@ func (r *UserRepository) FindActiveAssignment(ctx context.Context, userID string
 			SELECT id, foundation_id, user_id, institution_id, position_id, valid_from, valid_until
 			FROM assignment
 			WHERE user_id = $1 AND deleted_at IS NULL
+			  AND valid_from <= CURRENT_DATE
 			  AND (valid_until IS NULL OR valid_until >= CURRENT_DATE)
 			ORDER BY valid_from DESC LIMIT 1`, userID).
 			Scan(&assignment.ID, &assignment.FoundationID, &assignment.UserID,
@@ -186,4 +240,27 @@ func (r *UserRepository) FindActiveAssignment(ctx context.Context, userID string
 		return nil, domain.ErrNotFound
 	}
 	return &assignment, err
+}
+
+func (r *UserRepository) ListActiveAssignments(ctx context.Context, userID string) ([]domain.Assignment, error) {
+	var out []domain.Assignment
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `
+			SELECT id, foundation_id, user_id, institution_id, position_id, valid_from, valid_until, created_at, updated_at, deleted_at
+			FROM assignment
+			WHERE user_id = $1
+			  AND deleted_at IS NULL
+			  AND valid_from <= CURRENT_DATE
+			  AND (valid_until IS NULL OR valid_until >= CURRENT_DATE)
+			ORDER BY valid_from DESC, id ASC`, userID)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowToStructByName[domain.Assignment])
+		return err
+	})
+	return out, err
 }

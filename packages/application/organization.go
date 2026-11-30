@@ -27,6 +27,12 @@ type PositionLister interface {
 	ListPositions(ctx context.Context) ([]domain.Position, error)
 }
 
+// FoundationIDReader is optional so existing repository doubles that only
+// resolve by subdomain keep satisfying FoundationRepository.
+type FoundationIDReader interface {
+	FindFoundationByID(ctx context.Context, id string) (*domain.Foundation, error)
+}
+
 // OrganizationService manages the pilot foundation and its institutions.
 type OrganizationService struct {
 	repo  FoundationRepository
@@ -128,6 +134,24 @@ func (s *OrganizationService) ListPositions(ctx context.Context) ([]domain.Posit
 
 func (s *OrganizationService) ResolveFoundation(ctx context.Context, subdomain string) (*domain.Foundation, error) {
 	foundation, err := s.repo.FindFoundationBySubdomain(ctx, subdomain)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, domain.ErrNotFound
+	}
+	return foundation, err
+}
+
+func (s *OrganizationService) ResolveFoundationByID(ctx context.Context, id string) (*domain.Foundation, error) {
+	if s == nil || s.repo == nil {
+		return nil, errors.New("organization repository is not configured")
+	}
+	if id == "" {
+		return nil, domain.ErrNotFound
+	}
+	reader, ok := s.repo.(FoundationIDReader)
+	if !ok {
+		return nil, errors.New("foundation lookup by id is not supported by this repository")
+	}
+	foundation, err := reader.FindFoundationByID(ctx, id)
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil, domain.ErrNotFound
 	}
