@@ -39,6 +39,7 @@ const (
 // tenant in ctx; no repository takes a foundation id from a request body.
 type AccountStore interface {
 	FindByNIY(ctx context.Context, niy string) (*domain.LoginAccount, error)
+	FindByUserID(ctx context.Context, userID string) (*domain.LoginAccount, error)
 	Save(ctx context.Context, account *domain.LoginAccount) error
 }
 
@@ -56,18 +57,34 @@ type Notifier interface {
 // Clock lets tests drive lockout windows without sleeping.
 type Clock func() time.Time
 
-// MFAEnforcer verifies a second factor for privileged accounts.
+// MFAEnforcer verifies a second factor for accounts with enrolled TOTP.
 type MFAEnforcer interface {
-	Verify(ctx context.Context, foundationID, accountID, code string) error
+	Verify(ctx context.Context, foundationID, userID, code string) error
+}
+
+// ChallengeIssuer creates a temporary login challenge after credentials pass.
+type ChallengeIssuer interface {
+	Issue(ctx context.Context, foundationID, userID, niy, email, method string) (string, error)
+}
+
+// LoginOutcome separates a full session from a pending MFA challenge.
+type LoginOutcome struct {
+	SessionToken       string
+	ChallengeToken     string
+	Method             string
+	UserID             string
+	NIY                string
+	MustChangePassword bool
 }
 
 // AuthService enforces password, lockout and MFA rules for web login.
 type AuthService struct {
-	accounts AccountStore
-	sessions SessionStore
-	notifier Notifier
-	now      Clock
-	mfa      MFAEnforcer
+	accounts   AccountStore
+	sessions   SessionStore
+	notifier   Notifier
+	now        Clock
+	mfa        MFAEnforcer
+	challenges ChallengeIssuer
 }
 
 func NewAuthService(accounts AccountStore, sessions SessionStore, notifier Notifier, now Clock) *AuthService {
@@ -80,68 +97,118 @@ func NewAuthService(accounts AccountStore, sessions SessionStore, notifier Notif
 	return &AuthService{accounts: accounts, sessions: sessions, notifier: notifier, now: now}
 }
 
-// WithMFA enables the second-factor gate for platform_admin accounts.
 func (s *AuthService) WithMFA(mfa MFAEnforcer) *AuthService {
 	s.mfa = mfa
 	return s
 }
 
-// Login returns a session token for callers that cannot supply a second factor.
-// A platform_admin with MFA enrolled is rejected with ErrMFARequired.
+func (s *AuthService) WithChallenges(challenges ChallengeIssuer) *AuthService {
+	s.challenges = challenges
+	return s
+}
+
+// Login is the token-endpoint path. It never supplies a second factor, so an
+// account requiring MFA is rejected instead of receiving a full session.
 func (s *AuthService) Login(ctx context.Context, niy, password string) (string, error) {
-	return s.login(ctx, niy, password, "", false)
-}
-
-// LoginWithMFA accepts a TOTP code and is the web login path.
-func (s *AuthService) LoginWithMFA(ctx context.Context, niy, password, code string) (string, error) {
-	return s.login(ctx, niy, password, code, true)
-}
-
-// login is the shared credential path. An incorrect TOTP is reported as a
-// generic credential failure so the endpoint stays a poor oracle.
-func (s *AuthService) login(ctx context.Context, niy, password, code string, withCode bool) (string, error) {
-	account, err := s.accounts.FindByNIY(ctx, niy)
-	if errors.Is(err, domain.ErrNotFound) {
-		return "", ErrInvalidCredentials
-	}
+	outcome, err := s.LoginWithChallenge(ctx, niy, password)
 	if err != nil {
 		return "", err
 	}
+	if outcome.ChallengeToken != "" {
+		return "", ErrMFARequired
+	}
+	if outcome.MustChangePassword {
+		return outcome.SessionToken, ErrPasswordChangeRequired
+	}
+	return outcome.SessionToken, nil
+}
 
-	now := s.now()
-	if account.IsLocked(now) {
-		return "", ErrAccountLocked
+// LoginWithChallenge verifies credentials first, then either issues a full
+// session or returns a challenge token. No full session exists in the latter
+// case and the challenge grants access only to the MFA endpoints.
+func (s *AuthService) LoginWithChallenge(ctx context.Context, niy, password string) (*LoginOutcome, error) {
+	account, err := s.verifyCredentials(ctx, niy, password)
+	if err != nil {
+		return nil, err
 	}
-	if !VerifyPassword(account.PasswordHash, password) {
-		if err := s.recordFailure(ctx, account, now); err != nil {
-			return "", err
-		}
-		return "", ErrInvalidCredentials
+	outcome := &LoginOutcome{UserID: account.UserID, NIY: account.NIY, MustChangePassword: account.MustChangePassword}
+
+	method := ""
+	switch {
+	case account.TwoFAEnabled:
+		method = "totp"
+	case account.Role == domain.RolePlatformAdmin:
+		method = "email_otp"
 	}
-	if s.mfa != nil && account.Role == domain.RolePlatformAdmin && account.TwoFAEnabled {
-		if !withCode || code == "" {
-			return "", ErrMFARequired
+	if method != "" {
+		if s.challenges == nil {
+			return nil, ErrMFARequired
 		}
-		if err := s.mfa.Verify(ctx, account.FoundationID, account.UserID, code); err != nil {
-			return "", ErrInvalidCredentials
+		if method == "email_otp" && !account.EmailVerified {
+			return nil, ErrChallengeEmailUnverified
 		}
+		token, err := s.challenges.Issue(ctx, account.FoundationID, account.UserID, account.NIY, account.Email, method)
+		if err != nil {
+			return nil, err
+		}
+		outcome.ChallengeToken = token
+		outcome.Method = method
+		return outcome, nil
 	}
 
+	token, err := s.issueSession(ctx, account)
+	if err != nil && !errors.Is(err, ErrPasswordChangeRequired) {
+		return nil, err
+	}
+	outcome.SessionToken = token
+	return outcome, nil
+}
+
+// CompleteLogin issues the full session after a challenge was verified.
+func (s *AuthService) CompleteLogin(ctx context.Context, userID string) (string, error) {
+	account, err := s.accounts.FindByUserID(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	return s.issueSession(ctx, account)
+}
+
+func (s *AuthService) issueSession(ctx context.Context, account *domain.LoginAccount) (string, error) {
 	if account.MustChangePassword {
-		// The password matched, so the caller is authenticated. Issue the
-		// session now so the forced-change page can be protected by it.
+		// Password already matched; the temporary session protects only the
+		// forced-change page.
 		token, err := s.sessions.Create(ctx, account.UserID)
 		if err != nil {
 			return "", err
 		}
 		return token, ErrPasswordChangeRequired
 	}
-
 	account.ClearLockout()
 	if err := s.accounts.Save(ctx, account); err != nil {
 		return "", err
 	}
 	return s.sessions.Create(ctx, account.UserID)
+}
+
+func (s *AuthService) verifyCredentials(ctx context.Context, niy, password string) (*domain.LoginAccount, error) {
+	account, err := s.accounts.FindByNIY(ctx, niy)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, ErrInvalidCredentials
+	}
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	if account.IsLocked(now) {
+		return nil, ErrAccountLocked
+	}
+	if !VerifyPassword(account.PasswordHash, password) {
+		if err := s.recordFailure(ctx, account, now); err != nil {
+			return nil, err
+		}
+		return nil, ErrInvalidCredentials
+	}
+	return account, nil
 }
 
 // ChangePassword replaces the temporary password and lifts the forced-change
@@ -232,5 +299,7 @@ func randomCode() string {
 	if _, err := rand.Read(buf); err != nil {
 		return "000000"
 	}
-	return fmt.Sprintf("%06d", int(buf[0])<<16|int(buf[1])<<8|int(buf[2]))
+	//nolint:gosec // three random bytes are only used to derive a 6-digit OTP.
+	n := (int(buf[0])<<16 | int(buf[1])<<8 | int(buf[2])) % 1000000
+	return fmt.Sprintf("%06d", n)
 }

@@ -33,9 +33,10 @@ type Account struct {
 // user.email. It is not a table.
 type LoginAccount struct {
 	Account
-	NIY   string
-	Email string
-	Role  string
+	NIY           string
+	Email         string
+	Role          string
+	EmailVerified bool
 }
 
 func (a *LoginAccount) IsLocked(now time.Time) bool {
