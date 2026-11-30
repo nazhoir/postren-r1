@@ -95,11 +95,11 @@ type webhookOutboxDeliverer struct {
 	service *application.WebhookService
 }
 
-func (d webhookOutboxDeliverer) Deliver(ctx context.Context, foundationID, id, eventType string, payload []byte) error {
+func (d webhookOutboxDeliverer) Deliver(ctx context.Context, foundationID, _ string, eventType string, payload []byte) error {
 	if d.service == nil {
 		return fmt.Errorf("webhook service is not configured")
 	}
-	return d.service.Deliver(domain.WithTenant(ctx, foundationID), id, eventType, payload)
+	return d.service.DeliverToFoundation(domain.WithTenant(ctx, foundationID), foundationID, eventType, payload)
 }
 
 type poolReadiness struct {
@@ -187,11 +187,13 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 	var platformPool *pgxpool.Pool
 	var workerCancel context.CancelFunc
 	var workerDone chan struct{}
+	var cleanupDone chan struct{}
 	cleanup := func() {
 		closeOnce.Do(func() {
 			if workerCancel != nil {
 				workerCancel()
 				<-workerDone
+				<-cleanupDone
 			}
 			if platformPool != nil {
 				platformPool.Close()
@@ -262,18 +264,38 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 			cleanup()
 			return nil, nil, err
 		}
+		outboxRepo := postgres.NewOutboxRepository(platformPool)
 		outboxWorker := worker.NewOutboxWorker(
-			postgres.NewOutboxRepository(platformPool),
+			outboxRepo,
 			webhookOutboxDeliverer{service: webhookService},
 			0, 0, time.Now,
 		)
 		workerCtx, cancel := context.WithCancel(ctx)
 		workerCancel = cancel
 		workerDone = make(chan struct{})
+		cleanupDone = make(chan struct{})
 		go func() {
 			defer close(workerDone)
 			if err := outboxWorker.Run(workerCtx); err != nil {
 				slog.Warn("outbox_worker_stopped", "error", err)
+			}
+		}()
+		go func() {
+			defer close(cleanupDone)
+			ticker := time.NewTicker(time.Hour)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-workerCtx.Done():
+					return
+				case <-ticker.C:
+					n, err := outboxRepo.Cleanup(workerCtx)
+					if err != nil {
+						slog.Warn("outbox_cleanup_failed", "error", err)
+					} else if n > 0 {
+						slog.Info("outbox_cleanup", "rows", n)
+					}
+				}
 			}
 		}()
 	}
