@@ -28,9 +28,19 @@ Skenario MFA: enroll → secret tidak muncul plaintext di DB dan `two_fa_enabled
 
 Skenario impersonasi: reason kosong ditolak → sesi dibuat dengan `impersonated_by=actor` → `audit_log` berisi `actor_id=actor`, `action=session.impersonate`, dan `reason=triage UAT`.
 
-## 3. Batasan
+## 3. Enforcement pada login web
 
-- Belum ada rute/UI console super admin. `MFAService` dan `CreateImpersonated` adalah kapabilitas yang siap dipanggil, belum diwiring ke `AuthService.Login` atau handler.
-- MFA belum diwajibkan pada login; status TM-09 tetap `PARTIAL`, bukan `VERIFIED`.
-- `PLATFORM_DATABASE_URL` sudah memisahkan pool/role, tetapi MFA onboarding dan audit impersonation belum tersedia lewat antarmuka pengguna.
-- Migrasi `000011` perlu di-`up` ke staging/produksi oleh DBA; hanya ter-verify di container test.
+- `AuthService.WithMFA()` dipasang di `apps/web/main.go`; `FindByNIY` kini membaca `u.role` dan `a.two_fa_enabled`.
+- `AuthService.LoginWithMFA(ctx, niy, password, code)` dipakai handler `POST /login`. Untuk akun `platform_admin` dengan `two_fa_enabled=true`, kode kosong ditolak `ErrMFARequired`, kode salah menjadi `ErrInvalidCredentials` (generik), kode benar menghasilkan sesi.
+- `AuthService.Login` (dipakai endpoint token) tetap gagal tertutup untuk akun tersebut karena tidak membawa kode.
+- Form login menambah input opsional `mfa_code` (`data-testid="login-mfa-code"`, `autocomplete="one-time-code"`, `inputmode="numeric"`, `maxlength="6"`) dengan label.
+- Test: `TestLoginEnforcesMFAForPlatformAdmin` PASS; `go build`, `go vet`, `go test ./...` exit 0.
+- Runtime lokal: `GET /login` 200 dan keempat `data-testid` (`login-niy`, `login-password`, `login-mfa-code`, `login-submit`) hadir.
+
+## 4. Batasan
+
+- Belum ada rute enrollment MFA atau UI console super admin. Tanpa `two_fa_enabled=true`, gate MFA tidak aktif—jadi enforcement saat ini siap pakai tetapi belum bisa diaktifkan pengguna.
+- Belum ada endpoint impersonasi yang memanggil `CreateImpersonated`.
+- Status TM-09 tetap `PARTIAL`, bukan `VERIFIED`.
+- `PLATFORM_DATABASE_URL` sudah memisahkan pool/role; keduanya belum tersedia lewat antarmuka pengguna.
+- Migrasi `000011` perlu di-`up` ke staging/produksi oleh DBA; di container test terpasang lewat glob migrasi.

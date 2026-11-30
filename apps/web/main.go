@@ -306,7 +306,10 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 	)
 	credentialRepo := postgres.NewCredentialRepository(pool)
 	sessionRepo := postgres.NewSessionRepository(pool)
-	authService := application.NewAuthService(credentialRepo, sessionRepo, notifier, time.Now)
+	authService := application.NewAuthService(credentialRepo, sessionRepo, notifier, time.Now).
+		WithMFA(application.NewMFAService(
+			postgres.NewMFARepository(pool, protector), security.TOTP{}, time.Now,
+		))
 	claimService := application.NewClaimService(
 		credentialRepo,
 		postgres.NewVerificationRepository(pool),
@@ -756,8 +759,10 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		if err != nil {
 			return renderTempl(c, pages.LoginFeedback(generic))
 		}
-		token, err := d.Auth.Login(tctx, niy, password)
+		token, err := d.Auth.LoginWithMFA(tctx, niy, password, c.FormValue("mfa_code"))
 		switch {
+		case errors.Is(err, application.ErrMFARequired):
+			return renderTempl(c, pages.LoginFeedback("Masukkan kode autentikasi (MFA) untuk akun ini."))
 		case errors.Is(err, application.ErrPasswordChangeRequired):
 			c.Cookie(webauth.NewSessionCookie(token, secureCookies))
 			return c.Redirect().Status(fiber.StatusSeeOther).To("/change-password?niy=" + url.QueryEscape(niy))
