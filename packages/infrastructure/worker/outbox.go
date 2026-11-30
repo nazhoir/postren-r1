@@ -73,7 +73,7 @@ func NewOutboxWorker(repo OutboxStore, deliverer Deliverer, interval time.Durati
 	}
 }
 
-// Run polls immediately and on each tick until ctx is cancelled, then returns
+// Run polls immediately and on each tick until ctx is canceled, then returns
 // nil. Transient storage errors are logged and retried on the next tick.
 func (w *OutboxWorker) Run(ctx context.Context) error {
 	ticker := time.NewTicker(w.interval)

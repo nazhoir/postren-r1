@@ -11,7 +11,7 @@ import (
 	pgrepo "postren/packages/infrastructure/persistence/postgres"
 )
 
-func insertOutboxRow(t *testing.T, ctx context.Context, id, foundationID, payload string, createdAgo, expiresIn time.Duration) {
+func insertOutboxRow(ctx context.Context, t *testing.T, id, foundationID, payload string, createdAgo, expiresIn time.Duration) {
 	t.Helper()
 	tx, err := testPool.Begin(ctx)
 	if err != nil {
@@ -41,7 +41,7 @@ type outboxRow struct {
 	processed   sql.NullTime
 }
 
-func readOutboxRow(t *testing.T, ctx context.Context, id string) outboxRow {
+func readOutboxRow(ctx context.Context, t *testing.T, id string) outboxRow {
 	t.Helper()
 	tx, err := testPool.Begin(ctx)
 	if err != nil {
@@ -73,8 +73,8 @@ func TestOutboxClaimDueAndTriggerCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	tenantCtx := domain.WithTenant(ctx, foundation.ID)
-	insertOutboxRow(t, tenantCtx, "outbox-old", foundation.ID, `{"user":"old"}`, -2*time.Minute, 24*time.Hour)
-	insertOutboxRow(t, tenantCtx, "outbox-new", foundation.ID, `{"user":"new"}`, -time.Minute, 24*time.Hour)
+	insertOutboxRow(tenantCtx, t, "outbox-old", foundation.ID, `{"user":"old"}`, -2*time.Minute, 24*time.Hour)
+	insertOutboxRow(tenantCtx, t, "outbox-new", foundation.ID, `{"user":"new"}`, -time.Minute, 24*time.Hour)
 
 	repo := pgrepo.NewOutboxRepository(testPool)
 	now := time.Now()
@@ -97,7 +97,7 @@ func TestOutboxClaimDueAndTriggerCompatibility(t *testing.T) {
 	if len(again) != 0 {
 		t.Fatalf("second claim returned %d rows, want none", len(again))
 	}
-	row := readOutboxRow(t, tenantCtx, "outbox-old")
+	row := readOutboxRow(tenantCtx, t, "outbox-old")
 	if row.status != "processing" || row.attempts != 1 || !row.nextAttempt.Valid || !row.nextAttempt.Time.After(now) {
 		t.Fatalf("claimed row state = %+v", row)
 	}
@@ -107,7 +107,7 @@ func TestOutboxClaimDueAndTriggerCompatibility(t *testing.T) {
 	if err := repo.ScheduleRetry(tenantCtx, "outbox-old", "boom", next); err != nil {
 		t.Fatal(err)
 	}
-	row = readOutboxRow(t, tenantCtx, "outbox-old")
+	row = readOutboxRow(tenantCtx, t, "outbox-old")
 	delta := row.nextAttempt.Time.Sub(next)
 	if row.status != "pending" || !row.lastError.Valid || row.lastError.String != "boom" ||
 		!row.nextAttempt.Valid || delta > time.Millisecond || delta < -time.Millisecond {
@@ -116,13 +116,13 @@ func TestOutboxClaimDueAndTriggerCompatibility(t *testing.T) {
 	if err := repo.DeadLetter(tenantCtx, "outbox-new", "boom"); err != nil {
 		t.Fatal(err)
 	}
-	if row = readOutboxRow(t, tenantCtx, "outbox-new"); row.status != "dead_letter" || !row.lastError.Valid || row.lastError.String != "boom" {
+	if row = readOutboxRow(tenantCtx, t, "outbox-new"); row.status != "dead_letter" || !row.lastError.Valid || row.lastError.String != "boom" {
 		t.Fatalf("dead-letter row state = %+v", row)
 	}
 	if err := repo.MarkDelivered(tenantCtx, "outbox-old", now); err != nil {
 		t.Fatal(err)
 	}
-	if row = readOutboxRow(t, tenantCtx, "outbox-old"); row.status != "delivered" || !row.processed.Valid {
+	if row = readOutboxRow(tenantCtx, t, "outbox-old"); row.status != "delivered" || !row.processed.Valid {
 		t.Fatalf("delivered row state = %+v", row)
 	}
 

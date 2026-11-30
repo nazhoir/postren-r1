@@ -169,7 +169,7 @@ func TestOutboxWorkerNoDuplicateDelivery(t *testing.T) {
 }
 
 func TestOutboxWorkerRunStopsOnCancel(t *testing.T) {
-	t.Run("pre-cancelled context", func(t *testing.T) {
+	t.Run("pre-canceled context", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		store := &fakeStore{}
@@ -182,7 +182,7 @@ func TestOutboxWorkerRunStopsOnCancel(t *testing.T) {
 				t.Fatalf("Run err=%v claims=%d", err, store.claims)
 			}
 		case <-time.After(time.Second):
-			t.Fatal("Run did not stop on pre-cancelled context")
+			t.Fatal("Run did not stop on pre-canceled context")
 		}
 	})
 

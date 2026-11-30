@@ -283,7 +283,7 @@ func (s *WebhookService) Deliver(ctx context.Context, id, eventType string, payl
 	if err != nil {
 		return fmt.Errorf("deliver webhook: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("webhook delivery returned status %d", resp.StatusCode)
