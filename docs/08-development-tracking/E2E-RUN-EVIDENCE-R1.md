@@ -72,6 +72,32 @@ npx playwright test --project=chromium --workers=1 --reporter=list
 
 Contoh kegagalan `SCR-01`: spec mengharapkan `dashboard-empty` bila tidak ada `dashboard-metric`, tetapi elemen itu tidak ditemukan di UI live. Kegagalan `UAT-STF-02` serupa pada selector `student-institution-filter`. Ini adalah drift selector spec terhadap UI yang sudah berubah, bukan kegagalan rute baru—perubahan terakhir hanya menyentuh `/app/*` dan form login. Perbaikan spec E2E belum dilakukan.
 
+## Perbaikan spec dan uji TOTP browser (30 November 2026)
+
+Perbaikan test-only pada 4 spec lama:
+- `SCR-01`: tidak lagi mengira `dashboard-empty` menggantikan metrik; bila alert ringkasan muncul, metrik dilewati dengan catatan.
+- `UAT-STF-02`: menunggu filter siswa muncul; empty/loading state diterima.
+- `UAT-ADM-02`: jabatan diverifikasi di `/institutions` (pada `/staff` hanya jabatan ber-assignment yang tampil).
+- `UAT-GRU-02`: query `institution_id` diterapkan sebelum form di-assert.
+
+Dua bug nyata ditemukan dan diperbaiki saat uji TOTP:
+- `AuthChallengeRepository.Find` meng-scan `resend_at` NULL sebagai `time.Time`, sehingga challenge TOTP sel terbaca sebagai `email_otp`.
+- Tombol verifikasi menonaktifkan diri di `onclick` sebelum native POST terkirim; indikator loading kini tanpa menonaktifkan tombol.
+
+Eksekusi:
+```
+$env:E2E_BASE_URL='http://pilot.localhost:8090'
+$env:E2E_NIY='20260021'; $env:E2E_PASSWORD='E2EPassword123'
+$env:E2E_MFA_NIY='99999997'; $env:E2E_MFA_PASSWORD='E2EPassword123'
+
+npx playwright test --project=chromium --workers=1 \
+  --grep 'SCR-01: login|UAT-STF-02|UAT-ADM-02|UAT-GRU-02|MFA TOTP'
+# 5 passed (25.7s)
+```
+Uji TOTP browser nyata (`mfa.spec.ts`) juga PASS di firefox, webkit, dan msedge (1 passed tiap project). Alur: login → `/settings/security` → enroll → kode TOTP dihitung helper `node:crypto` → confirm → logout → login → `/mfa/verify` → kode salah ditolak → kode benar → `/dashboard`.
+
+Akun uji MFA dihapus dari database lokal setelah verifikasi.
+
 ## Batasan
 
 - WebKit adalah engine Playwright, bukan Safari/iOS nyata. Pengujian Safari/iOS/macOS tetap manual sesuai `uat-plan.md`.

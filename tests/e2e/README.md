@@ -29,6 +29,9 @@ Satu-satunya `test.skip` di suite berada di `helpers.ts` dan hanya aktif bila kr
    |---|---|
    | `E2E_NIY`, `E2E_PASSWORD` | login NIY (`helpers.ts`), klaim + login ulang (`auth.spec.ts`) |
    | `E2E_CLAIM_NIY`, `E2E_CLAIM_CODE`, `E2E_CLAIM_NIK`, `E2E_CLAIM_BIRTH_DATE`, `E2E_NEW_PASSWORD` | klaim akun + ganti password pertama (`auth.spec.ts`) |
+    | `E2E_MFA_NIY`, `E2E_MFA_PASSWORD` | akun khusus tanpa MFA untuk `mfa.spec.ts` |
+
+    Akun `E2E_MFA_*` harus disediakan operator dan **tidak dipakai spec lain**, karena `mfa.spec.ts` mengaktifkan TOTP secara permanen. Sebelum tiap run, reset: `UPDATE account SET two_fa_enabled=false, mfa_secret=NULL WHERE user_id=<id>` lalu hapus `auth_challenge` milik user itu.
 
     Test yang membutuhkan var di atas **di-skip** dengan alasan eksplisit bila var belum diset, tidak ada angka, NIK, password, atau nama yayasan pilot yang dikarang.
 

@@ -68,8 +68,8 @@ Runtime lokal (admin sementara `99999998`, email terverifikasi, tanpa TOTP):
 
 ## 6. Risiko yang masih ada
 
-- Alur TOTP pengguna umum baru diuji di level unit/integrasi, belum click-through browser dengan secret nyata.
+- Alur TOTP pengguna umum sudah diuji click-through di chromium, firefox, webkit, dan msedge (`tests/e2e/mfa.spec.ts`), tetapi bukan Safari/iOS asli.
 - UI tombol resend selalu tampil; server yang menegakkan cooldown, bukan disabled state di klien.
 - `POST /mfa/verify` memakai `ratelimit.Login()` (10/menit/IP), bukan limiter khusus per challenge; attempt cap ada di DB.
 - Migrasi `000012` belum di-`up` di staging; `BL-004`/`BL-006` tetap terbuka.
-- E2E Playwright belum diperbarui untuk halaman `/mfa/verify`.
+- `mfa.spec.ts` memakai akun khusus `E2E_MFA_*`; akun harus di-reset sebelum tiap run karena TOTP bersifat permanen.
