@@ -66,6 +66,7 @@ type Deps struct {
 	Organizations  *application.OrganizationService
 	Users          *application.UserService
 	Auth           *application.AuthService
+	Audit          *application.AuditService
 	Challenges     *application.AuthChallengeService
 	Tokens         *application.TokenService
 	Sessions       application.SessionStore
