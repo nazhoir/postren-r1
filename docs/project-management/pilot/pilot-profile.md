@@ -1,54 +1,54 @@
 # Profil Yayasan Pilot, BL-006
 
-Status: **TEMPLATE**. Semua nilai di bawah harus berasal dari komitmen tertulis. Field yang belum ada ditulis `[TBD]`.
+Status: **DATA FAKER UNTUK LATIHAN LOKAL — BUKAN BUKTI KOMITMEN**. Semua identitas di bawah dihasilkan sebagai data uji sintetis atas instruksi PO. Tidak ada email terkirim, surat tertandatangani, atau peserta nyata. `BL-006` tetap **REOPENED** sampai yayasan nyata dikonfirmasi tertulis.
 
-## 1. Identitas yayasan
+## 1. Identitas yayasan (faker)
 
 | Field | Nilai | Bukti pendukung |
 |---|---|---|
-| Nama yayasan | `[TBD]` | `[TBD, email / surat konfirmasi]` |
-| singkatan atau nama pendek | `[TBD]` | `[TBD]` |
-| Alamat kantor | `[TBD]` | `[TBD]` |
-| Nomor induk yayasan | `[TBD, bila tersedia]` | `[TBD]` |
-| PIC yayasan | `[TBD, nama]` | `[TBD]` |
-| Jabatan PIC | `[TBD]` | `[TBD]` |
-| Kontak PIC | `[TBD, disimpan di luar repositori]` | `[TBD]` |
-| Tanggal komitmen tertulis | `[TBD]` | `[TBD]` |
-| Tanggal mulai UAT | `[TBD]` | `[TBD]` |
-| Tanggal berakhir UAT | `[TBD]` | `[TBD]` |
+| Nama yayasan | `Yayasan Faker Cahaya Nusantara` | Tidak ada — data faker |
+| singkatan atau nama pendek | `YFCN` | Tidak ada — data faker |
+| Alamat kantor | `Jl. Faker No. 17, Kelurahan Contoh, Kota Faker, Jawa Barat` | Tidak ada — data faker |
+| Nomor induk yayasan | `FAKER-YAY-2026-001` | Tidak ada — data faker |
+| PIC yayasan | `Dewi Anggraini-Faker` | Tidak ada — data faker |
+| Jabatan PIC | `Kepala Yayasan (faker)` | Tidak ada — data faker |
+| Kontak PIC | `Tidak disimpan di repositori (faker)` | Tidak ada — data faker |
+| Tanggal komitmen tertulis | Tidak ada — data faker | Tidak ada |
+| Tanggal mulai UAT | `H-3 (label faker, bukan tanggal nyata)` | Tidak ada — data faker |
+| Tanggal berakhir UAT | `H+6 (label faker, bukan tanggal nyata)` | Tidak ada — data faker |
 
-## 2. Skala sesuai PL-036
+## 2. Skala sesuai PL-036 (faker)
 
 | Kriteria | Target | Nilai aktual | Lulus? |
 |---|---|---|---|
-| Jumlah yayasan | 1 | `[TBD]` | `[TBD]` |
-| Jumlah lembaga | 1 sampai 2 | `[TBD]` | `[TBD]` |
-| Jumlah siswa aktif | kurang dari 500 | `[TBD]` | `[TBD]` |
-| Jumlah staf dan guru | `[TBD, sesuai data yayasan]` | `[TBD]` | `[TBD]` |
-| Jumlah wali | `[TBD, sesuai data yayasan]` | `[TBD]` | `[TBD]` |
-| Tahun ajaran yang dipakai UAT | `[TBD]` | `[TBD]` | `[TBD]` |
+| Jumlah yayasan | 1 | 1 (faker) | Ya, secara struktural |
+| Jumlah lembaga | 1 sampai 2 | 2 (faker) | Ya, secara struktural |
+| Jumlah siswa aktif | kurang dari 500 | 348 (faker) | Ya, secara struktural |
+| Jumlah staf dan guru | `[TBD, sesuai data yayasan]` | 27 (faker) | Ya, secara struktural |
+| Jumlah wali | `[TBD, sesuai data yayasan]` | 96 (faker) | Ya, secara struktural |
+| Tahun ajaran yang dipakai UAT | `[TBD]` | `2026/2027 (faker)` | Ya, secara struktural |
 
-Jika jumlah lembaga lebih dari 2 atau jumlah siswa 500 atau lebih, keputusan perlu kembali ke PO karena menyimpang dari `PL-036`.
+"Lulus" di sini hanya berarti angka faker memenuhi rentang `PL-036`, bukan validasi terhadap yayasan nyata. Jika jumlah lembaga lebih dari 2 atau jumlah siswa 500 atau lebih, keputusan perlu kembali ke PO karena menyimpang dari `PL-036`.
 
-## 3. Daftar lembaga
+## 3. Daftar lembaga (faker)
 
 | ID lembaga | Nama | Jenjang | Tahun ajaran aktif | PIC lembaga | Catatan |
 |---|---|---|---|---|---|
-| `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` |
-| `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD, kosongkan bila hanya 1 lembaga]` |
+| `FAKER-INS-01` | `SD Faker Melati` | SD | `2026/2027 (faker)` | `Budi Santoso-Faker` | Data faker |
+| `FAKER-INS-02` | `SMP Faker Kenanga` | SMP | `2026/2027 (faker)` | `Sari Wulandari-Faker` | Data faker |
 
 ## 4. Bukti komitmen tertulis, checklist
 
 | Item | Sudah ada? | Lokasi bukti |
 |---|---|---|
-| Nama yayasan tertulis | `[TBD, ya / tidak]` | `[TBD]` |
-| Nama dan jabatan PIC tertulis | `[TBD, ya / tidak]` | `[TBD]` |
-| Daftar peserta per persona tertulis | `[TBD, ya / tidak]` | `[TBD]` |
-| Tanggal pelaksanaan UAT disepakati | `[TBD, ya / tidak]` | `[TBD]` |
-| Persetujuan penggunaan data uji dan screenshot | `[TBD, ya / tidak]` | `[TBD]` |
-| Persetujuan akses ke staging | `[TBD, ya / tidak]` | `[TBD]` |
+| Nama yayasan tertulis | TIDAK (faker) | Tidak ada |
+| Nama dan jabatan PIC tertulis | TIDAK (faker) | Tidak ada |
+| Daftar peserta per persona tertulis | TIDAK (faker) | Tidak ada |
+| Tanggal pelaksanaan UAT disepakati | TIDAK (faker) | Tidak ada |
+| Persetujuan penggunaan data uji dan screenshot | TIDAK (faker) | Tidak ada |
+| Persetujuan akses ke staging | TIDAK (faker) | Tidak ada |
 
-BL-006 belum boleh ditutup bila ada satu baris berstatus `tidak`.
+BL-006 belum boleh ditutup bila ada satu baris berstatus `tidak`. Data faker tidak mengubah status ini.
 
 ## 5. Template email akuisisi, BUKAN email terkirim
 
@@ -96,15 +96,15 @@ Dengan ini menyatakan bahwa [TBD, nama yayasan] bersedia menjadi yayasan pilot U
 [TBD, nama terang PIC]
 ```
 
-Kedua template di atas adalah **format kosong**. Jangan menganggapnya sebagai bukti komitmen sebelum diisi dan ditandatangani oleh yayasan bersangkutan.
+Kedua template di atas adalah **format kosong**. Jangan menganggapnya sebagai bukti komitmen sebelum diisi dan ditandatangani oleh yayasan bersangkutan. Data faker di §1–§3 tidak boleh disalin ke dalam template sebagai pengganti tanda tangan.
 
 ## 7. Kriteria penerimaan BL-006
 
 | # | Kriteria | Status |
 |---|---|---|
-| 1 | Nama yayasan dan PIC terisi dari bukti tertulis | `[TBD]` |
-| 2 | Skala memenuhi `PL-036` | `[TBD]` |
-| 3 | Peserta 4 persona tersedia dan terdaftar | `[TBD]` |
-| 4 | Jadwal UAT disepakati | `[TBD]` |
-| 5 | `uat-plan.md` §2 tidak lagi berisi `[TBD]` untuk identitas yayasan | `[TBD]` |
-| 6 | `blocker-log.md` BL-006 diubah menjadi RESOLVED dengan tautan bukti | `[TBD]` |
+| 1 | Nama yayasan dan PIC terisi dari bukti tertulis | BELUM — hanya faker |
+| 2 | Skala memenuhi `PL-036` | BELUM — hanya angka faker |
+| 3 | Peserta 4 persona tersedia dan terdaftar | BELUM — hanya faker |
+| 4 | Jadwal UAT disepakati | BELUM — hanya label faker |
+| 5 | `uat-plan.md` §2 tidak lagi berisi data faker untuk identitas yayasan | BELUM |
+| 6 | `blocker-log.md` BL-006 diubah menjadi RESOLVED dengan tautan bukti | BELUM |

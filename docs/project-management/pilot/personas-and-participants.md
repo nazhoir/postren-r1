@@ -1,6 +1,6 @@
 # Persona dan Peserta Pilot R1
 
-Status: **TEMPLATE**. Nama peserta, NIY, dan kontak tidak boleh ditaruh di repositori sebelum ada persetujuan tertulis dan kanal aman.
+Status: **DATA FAKER UNTUK LATIHAN LOKAL — BUKAN PESERTA NYATA**. Nama, NIY, dan kontak di bawah adalah sintetis. Tidak ada akun, kode aktivasi, atau tanda tangan yang dibuat atas nama orang nyata. `BL-006` tetap **REOPENED**; skenario apa pun yang dijalankan dengan peserta faker tidak boleh dilaporkan `PASS` sebagai UAT sah.
 
 ## 1. Definisi persona
 
@@ -13,18 +13,18 @@ Status: **TEMPLATE**. Nama peserta, NIY, dan kontak tidak boleh ditaruh di repos
 
 Jumlah di atas adalah minimum menurut `uat-plan.md` §2.1. Kekurangan peserta membuat skenario terkait tidak sah untuk dilaporkan PASS.
 
-## 2. Register peserta, isi dari komitmen tertulis
+## 2. Register peserta (faker, bukan dari komitmen tertulis)
 
 | ID | Nama | Persona | Lembaga | Peran di lembaga | NIY | Kontak aman | Tanggal hadir | Tanda tangan |
 |---|---|---|---|---|---|---|---|---|
-| P-01 | `[TBD]` | Admin Yayasan | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD, di luar repo]` | `[TBD]` | `[TBD]` |
-| P-02 | `[TBD]` | Staf / TU | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD, di luar repo]` | `[TBD]` | `[TBD]` |
-| P-03 | `[TBD]` | Guru | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD, di luar repo]` | `[TBD]` | `[TBD]` |
-| P-04 | `[TBD]` | Guru | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD, di luar repo]` | `[TBD]` | `[TBD]` |
-| P-05 | `[TBD]` | Wali | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD, di luar repo]` | `[TBD]` | `[TBD]` |
-| P-06 | `[TBD]` | Wali | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD, di luar repo]` | `[TBD]` | `[TBD]` |
+| P-01 | `Satria Prakoso-Faker` | Admin Yayasan | `Yayasan Faker Cahaya Nusantara (pusat)` | `Administrator Yayasan (faker)` | `FAKER-NIY-0001` | Di luar repo (faker) | Tidak hadir — faker | Tidak ada — faker |
+| P-02 | `RinaHandayani-Faker` | Staf / TU | `SD Faker Melati` | `Staf TU (faker)` | `FAKER-NIY-0002` | Di luar repo (faker) | Tidak hadir — faker | Tidak ada — faker |
+| P-03 | `Budi Santoso-Faker` | Guru | `SD Faker Melati` | `Guru Kelas 4 (faker)` | `FAKER-NIY-0003` | Di luar repo (faker) | Tidak hadir — faker | Tidak ada — faker |
+| P-04 | `Sari Wulandari-Faker` | Guru | `SMP Faker Kenanga` | `Guru Matematika (faker)` | `FAKER-NIY-0004` | Di luar repo (faker) | Tidak hadir — faker | Tidak ada — faker |
+| P-05 | `Andi Kurniawan-Faker` | Wali | `SD Faker Melati` | `Wali 1 siswa (faker)` | `FAKER-NIY-0005` | Di luar repo (faker) | Tidak hadir — faker | Tidak ada — faker |
+| P-06 | `Maya Larasati-Faker` | Wali | `SMP Faker Kenanga` | `Wali 2 siswa (faker)` | `FAKER-NIY-0006` | Di luar repo (faker) | Tidak hadir — faker | Tidak ada — faker |
 
-Tambah baris bila yayasan menyediakan lebih banyak peserta. Kolom NIY boleh diisi hanya bila sudah dibagikan lewat kanal aman dan peserta menyetujui pencatatannya.
+Register ini hanya untuk latihan alur dan pengisian dokumen. Kolom NIY sengaja memakai awalan `FAKER-` agar tidak tertukar dengan NIY asli. Kolom kontak, tanggal hadir, dan tanda tangan tidak diisi dengan data nyata.
 
 ## 3. Pembagian skenario ke peserta
 
@@ -51,19 +51,22 @@ Urutan di atas memastikan alur klaim dan ganti password diuji sebelum peserta la
 | Peserta mengisi privacy notice dan memilih consent opsional | `[TBD, peserta]` | `[TBD, record consent]` | `[TBD]` |
 | Briefing cara lapor temuan dan `request_id` | `[TBD, QA Lead]` | `[TBD, notulen orientasi]` | `[TBD]` |
 
+Checklist ini sengaja dibiarkan kosong: peserta faker tidak memiliki akun staging dan tidak dapat memberikan bukti.
+
 ## 5. Kebijakan privasi peserta
 
-1. Peserta adalah pengguna nyata. Nama dan kontaknya disimpan di luar repositori atau dalam file terenkripsi yang tidak di-commit.
-2. NIK, KK, dan kata sandi tidak pernah ditulis di dokumen UAT, termasuk di screenshot yang dibagikan.
-3. Screenshot wajib menyembunyikan data sensitif bila tampilan memperlihatkannya.
-4. Persetujuan penggunaan data uji dan bukti harus tercatat di `pilot-profile.md` §4 sebelum UAT dimulai.
-5. Setelah UAT selesai, akun uji dicabut atau Dinonaktifkan sesuai kesepakatan PIC yayasan.
+1. Data faker di §2 bukan data pribadi dan tidak boleh dipakai untuk klaim Go-Live.
+2. Peserta nyata kelak: nama dan kontaknya disimpan di luar repositori atau dalam file terenkripsi yang tidak di-commit.
+3. NIK, KK, dan kata sandi tidak pernah ditulis di dokumen UAT, termasuk di screenshot yang dibagikan.
+4. Screenshot wajib menyembunyikan data sensitif bila tampilan memperlihatkannya.
+5. Persetujuan penggunaan data uji dan bukti harus tercatat di `pilot-profile.md` §4 sebelum UAT dimulai.
+6. Setelah UAT selesai, akun uji dicabut atau Dinonaktifkan sesuai kesepakatan PIC yayasan.
 
 ## 6. Kesiapan persona, ringkasan
 
-| Persona | Minimum | Terdaftar | Status |
+| Persona | Minimum | Terdaftar (faker) | Status |
 |---|---:|---:|---|
-| Admin Yayasan | 1 | `[TBD]` | `[TBD]` |
-| Staf / TU | 1 | `[TBD]` | `[TBD]` |
-| Guru | 2 | `[TBD]` | `[TBD]` |
-| Wali | 2 | `[TBD]` | `[TBD]` |
+| Admin Yayasan | 1 | 1 | FAKER — tidak sah untuk Go-Live |
+| Staf / TU | 1 | 1 | FAKER — tidak sah untuk Go-Live |
+| Guru | 2 | 2 | FAKER — tidak sah untuk Go-Live |
+| Wali | 2 | 2 | FAKER — tidak sah untuk Go-Live |
