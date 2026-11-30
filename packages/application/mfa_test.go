@@ -52,6 +52,12 @@ func TestMFAEnrollAndVerify(t *testing.T) {
 	if err := svc.Verify(context.Background(), "foundation-1", "account-1", "000000"); !errors.Is(err, ErrMFAInvalidCode) {
 		t.Fatalf("invalid code = %v, want ErrMFAInvalidCode", err)
 	}
+	if err := svc.Confirm(context.Background(), "foundation-1", "account-1", "000000"); !errors.Is(err, ErrMFAInvalidCode) {
+		t.Fatalf("confirm invalid code = %v, want ErrMFAInvalidCode", err)
+	}
+	if err := svc.Confirm(context.Background(), "foundation-1", "account-1", "123456"); err != nil {
+		t.Fatalf("confirm valid code rejected: %v", err)
+	}
 	if _, _, err := svc.Enroll(context.Background(), "", "account-1", "Postren", "platform"); err == nil {
 		t.Fatal("missing foundation accepted")
 	}

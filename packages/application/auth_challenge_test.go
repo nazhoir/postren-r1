@@ -135,4 +135,13 @@ func TestChallengeExpiryAndAttemptLimit(t *testing.T) {
 	if _, err := svc.Verify(context.Background(), "foundation-1", "token", "123456"); !errors.Is(err, ErrChallengeAttempts) {
 		t.Fatalf("attempt limit = %v", err)
 	}
+	if got := svc.Method(context.Background(), "foundation-1", "token"); got != "email_otp" {
+		t.Fatalf("Method(found) = %q, want email_otp", got)
+	}
+	if got := svc.Method(context.Background(), "foundation-1", "unknown"); got != "email_otp" {
+		t.Fatalf("Method(missing) = %q, want email_otp fallback", got)
+	}
+	if HashChallenge("token") != hashChallenge("token") {
+		t.Fatal("HashChallenge mismatch")
+	}
 }
