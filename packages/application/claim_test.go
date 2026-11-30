@@ -88,10 +88,10 @@ func TestClaimServiceTableDriven(t *testing.T) {
 		wantCaptcha  int
 	}{
 		{name: "success", code: "code-1", nik: nik, birthDate: "2012-03-04", captchaToken: "ok", withCaptcha: true, expiresAt: now.Add(time.Hour), wantClaimed: true, wantAudit: 1, wantCaptcha: 1},
-		{name: "reused code", code: "code-1", nik: nik, birthDate: "2012-03-04", captchaToken: "ok", withCaptcha: true, expiresAt: now.Add(time.Hour), claimTwice: true, wantErr: ErrClaimInvalid, wantClaimed: true, wantAudit: 1, wantCaptcha: 2},
-		{name: "wrong NIK", code: "code-1", nik: "3207000000000099", birthDate: "2012-03-04", expiresAt: now.Add(time.Hour), wantErr: ErrClaimInvalid},
-		{name: "missing captcha", code: "code-1", nik: nik, birthDate: "2012-03-04", withCaptcha: true, expiresAt: now.Add(time.Hour), wantErr: ErrClaimInvalid},
-		{name: "expired code", code: "code-1", nik: nik, birthDate: "2012-03-04", expiresAt: now.Add(-time.Minute), wantErr: ErrClaimInvalid},
+		{name: "reused code", code: "code-1", nik: nik, birthDate: "2012-03-04", captchaToken: "ok", withCaptcha: true, expiresAt: now.Add(time.Hour), claimTwice: true, wantErr: ErrClaimInvalid, wantClaimed: true, wantAudit: 2, wantCaptcha: 2},
+		{name: "wrong NIK", code: "code-1", nik: "3207000000000099", birthDate: "2012-03-04", expiresAt: now.Add(time.Hour), wantErr: ErrClaimInvalid, wantAudit: 1},
+		{name: "missing captcha", code: "code-1", nik: nik, birthDate: "2012-03-04", withCaptcha: true, expiresAt: now.Add(time.Hour), wantErr: ErrClaimInvalid, wantAudit: 1},
+		{name: "expired code", code: "code-1", nik: nik, birthDate: "2012-03-04", expiresAt: now.Add(-time.Minute), wantErr: ErrClaimInvalid, wantAudit: 1},
 	}
 
 	for _, tc := range cases {
@@ -145,6 +145,9 @@ func TestClaimServiceTableDriven(t *testing.T) {
 			for _, entry := range auditStore.entries {
 				if string(entry.After) == "" || strings.Contains(string(entry.After), nik) {
 					t.Fatalf("audit entry leaks NIK or has no after state: %s", entry.After)
+				}
+				if strings.Contains(entry.Reason, nik) || strings.Contains(entry.Reason, tc.code) {
+					t.Fatalf("audit reason leaks claim input: %s", entry.Reason)
 				}
 			}
 		})

@@ -30,12 +30,26 @@ func NewAuditService(store AuditStore, now Clock) *AuditService {
 	return &AuditService{store: store, now: now}
 }
 
-// Record appends one entry. before and after are marshaled to JSON; passing
-// nil stores NULL, which the reader can distinguish from an empty object.
+// Record appends one entry with a known actor. before and after are marshaled
+// to JSON; passing nil stores NULL, which the reader can distinguish from an
+// empty object.
 func (s *AuditService) Record(ctx context.Context, foundationID, actorID, action, entity, entityID, reason string, before, after any) error {
 	if foundationID == "" || actorID == "" || action == "" || entity == "" {
 		return fmt.Errorf("audit: foundation, actor, action and entity are required")
 	}
+	return s.record(ctx, foundationID, actorID, action, entity, entityID, reason, before, after)
+}
+
+// RecordAnonymous appends an entry for an unauthenticated attempt, such as a
+// failed claim. The actor is stored as NULL, never as a fabricated user ID.
+func (s *AuditService) RecordAnonymous(ctx context.Context, foundationID, action, entity, entityID, reason string, before, after any) error {
+	if foundationID == "" || action == "" || entity == "" {
+		return fmt.Errorf("audit: foundation, action and entity are required")
+	}
+	return s.record(ctx, foundationID, "", action, entity, entityID, reason, before, after)
+}
+
+func (s *AuditService) record(ctx context.Context, foundationID, actorID, action, entity, entityID, reason string, before, after any) error {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return fmt.Errorf("audit id: %w", err)

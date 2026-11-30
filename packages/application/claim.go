@@ -71,50 +71,50 @@ func (s *ClaimService) Claim(ctx context.Context, code, nik, birthDate, captchaT
 	}
 	if s.captcha != nil {
 		if strings.TrimSpace(captchaToken) == "" || s.captcha.Verify(ctx, captchaToken, "") != nil {
-			return ErrClaimInvalid
+			return s.failClaim(ctx, foundationID, "", "captcha_failed")
 		}
 	}
 	birth, ok := parseBirthDate(birthDate)
 	if !ok {
-		return ErrClaimInvalid
+		return s.failClaim(ctx, foundationID, "", "birth_date_invalid")
 	}
 
 	code = strings.TrimSpace(code)
 	niy, err := s.verifications.Find(ctx, foundationID, code, s.now())
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return ErrClaimInvalid
+			return s.failClaim(ctx, foundationID, "", "code_not_found")
 		}
 		return err
 	}
 	account, err := s.accounts.FindByNIY(ctx, niy)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return ErrClaimInvalid
+			return s.failClaim(ctx, foundationID, "", "account_not_found")
 		}
 		return err
 	}
 	if account.ClaimedAt != nil || account.Status == domain.AccountStatusClaimed {
-		return ErrClaimInvalid
+		return s.failClaim(ctx, foundationID, account.UserID, "already_claimed")
 	}
 	user, err := s.users.FindByNIY(ctx, niy)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return ErrClaimInvalid
+			return s.failClaim(ctx, foundationID, "", "user_not_found")
 		}
 		return err
 	}
 	index := s.protector.BlindIndexBytesForTenant(foundationID, "nik", normalizeNIK(nik))
 	if subtle.ConstantTimeCompare(index, user.NIKBlindIndex) != 1 ||
 		user.BirthDate.Format("2006-01-02") != birth.Format("2006-01-02") {
-		return ErrClaimInvalid
+		return s.failClaim(ctx, foundationID, user.ID, "identity_mismatch")
 	}
 
 	// Burn the code only after identity matched, so a typo does not lock the
 	// claimant out permanently.
 	if _, err := s.verifications.Consume(ctx, foundationID, code, s.now()); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return ErrClaimInvalid
+			return s.failClaim(ctx, foundationID, account.UserID, "code_consumed")
 		}
 		return err
 	}
@@ -137,6 +137,22 @@ func (s *ClaimService) Claim(ctx context.Context, code, nik, birthDate, captchaT
 			"activation code claim", nil, map[string]any{"claimed_at": claimedAt})
 	}
 	return nil
+}
+
+// failClaim records a rejected attempt with a fixed reason code, then returns
+// the same generic error. The reason never contains NIK, birth date, or code.
+func (s *ClaimService) failClaim(ctx context.Context, foundationID, actorID, reason string) error {
+	if s.audit != nil {
+		after := map[string]any{"result": "rejected"}
+		var err error
+		if actorID == "" {
+			err = s.audit.RecordAnonymous(ctx, foundationID, "account.claim_failed", "account", "", reason, nil, after)
+		} else {
+			err = s.audit.Record(ctx, foundationID, actorID, "account.claim_failed", "account", "", reason, nil, after)
+		}
+		_ = err // audit failure must not change the generic claim response
+	}
+	return ErrClaimInvalid
 }
 
 func saveCredential(ctx context.Context, store AccountStore, account *domain.LoginAccount) error {
