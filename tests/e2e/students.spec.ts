@@ -9,12 +9,15 @@ test('UAT-STF-02: daftar siswa dan relasi wali (SCR-03)', async ({ page }) => {
   const list = page.getByTestId('student-list');
   await expect(list).toBeVisible();
 
+  const alert = list.getByRole('alert');
+  if ((await alert.count()) > 0) {
+    throw new Error(`[UAT-STF-02] daftar siswa gagal dimuat: ${await alert.first().innerText()}`);
+  }
+
   const filter = page.getByTestId('student-institution-filter');
-  // The filter only exists once students finish loading and the list is
-  // non-empty; loading and empty states are both valid.
-  try {
-    await filter.waitFor({ state: 'visible', timeout: 15000 });
-  } catch {
+  // Filter is absent only when the server rendered an explicit empty state.
+  if ((await filter.count()) === 0) {
+    await expect(page.getByTestId('student-empty')).toBeVisible();
     return;
   }
 

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
@@ -136,7 +137,17 @@ func (r *UserRepository) List(ctx context.Context) ([]domain.UserView, error) {
 		if err != nil {
 			return err
 		}
-		result, err = pgx.CollectRows(rows, pgx.RowToStructByName[domain.UserView])
+		result, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.UserView, error) {
+			var view domain.UserView
+			var birthPlace sql.NullString
+			var birthDate sql.NullTime
+			if err := row.Scan(&view.ID, &view.NIY, &view.Name, &birthPlace, &birthDate); err != nil {
+				return domain.UserView{}, err
+			}
+			// Both birth columns are nullable; NULL leaves the projection's zero value.
+			view.BirthPlace, view.BirthDate = birthPlace.String, birthDate.Time
+			return view, nil
+		})
 		return err
 	})
 	return result, err

@@ -514,6 +514,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		institutions, err := d.Organizations.ListInstitutions(tctx)
 		data.Teams = contextTeams(institutions)
 		if err != nil {
+			slog.Error("dashboard_institutions_list_failed", "request_id", observability.RequestID(c), "error", err.Error())
 			data.ErrorMessage = "Daftar lembaga gagal dimuat."
 		} else {
 			for _, institution := range institutions {
@@ -528,6 +529,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		}
 		users, err := d.Users.List(tctx)
 		if err != nil {
+			slog.Error("dashboard_users_list_failed", "request_id", observability.RequestID(c), "error", err.Error())
 			data.ErrorMessage = "Jumlah orang terdata gagal dimuat."
 		} else {
 			data.TotalStudents = len(users)
