@@ -130,10 +130,11 @@ Hasil setelah perbaikan, dengan container dan server lokal sehat:
 |---|---|---|
 | chromium | `10 passed, 1 skipped (28.1s)` | 0 |
 | webkit | `10 passed, 1 skipped (49.3s)` | 0 |
-| firefox | `5 passed, 2 flaky, 3 failed, 1 skipped (5.0m)` | 1 |
-| msedge | `9 passed, 1 failed, 1 skipped (2.3m)` | 1 |
+| firefox | `10 passed, 1 skipped (54.1s)` | 0 |
+| msedge | `10 passed, 1 skipped (40.2s)` | 0 |
 
-Sebelum perbaikan, WebKit gagal pada `UAT-ADM-01`, `UAT-STF-02`, dan `MFA TOTP` dengan gejala halaman tetap di `/login`. Kegagalan Firefox/Edge berupa *test timeout* 30 detik, bukan kegagalan assertion produk; `msedge` gagal di `UAT-GRU-02` dengan snapshot halaman absensi sudah terbuka. Ini belum terselesaikan dan tidak dipakai sebagai dasar Go-Live.
+Sebelum perbaikan, WebKit gagal pada `UAT-ADM-01`, `UAT-STF-02`, dan `MFA TOTP` dengan gejala halaman tetap di `/login`.
+Pada putaran pertama setelah restart mesin, Firefox (`3 failed, 2 flaky`) dan Edge (`1 failed`) mengalami *test timeout* 30 detik. Putaran ulang dengan server dan kontainer yang sudah sehat menghasilkan 10/10 PASS di kedua browser tanpa retry, sehingga kegagalan tersebut bersifat transien akibat lingkungan, bukan kegagalan assertion produk. Seluruh 4 project kini `10 passed, 1 skipped, exit 0` dengan `--workers=1 --retries=0`.
 
 Akun uji MFA (`E2E_MFA_NIY`) wajib di-reset sebelum tiap project (`two_fa_enabled=false`, `mfa_secret=NULL`, hapus `auth_challenge`) karena pendaftaran TOTP permanen. Selama restart mesin, Docker Desktop dan kontainer `postren-db-1` harus dihidupkan ulang sebelum `go run ./apps/web`; tanpa itu aplikasi gagal di `dependency_setup_failed` dan seluruh E2E gagal di `page.goto('/login')`.
 
