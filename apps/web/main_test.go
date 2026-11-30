@@ -649,3 +649,412 @@ func TestWebRoutesEnforceGranularPermissions(t *testing.T) {
 		t.Fatalf("POST /attendance status = %d, want 403", got)
 	}
 }
+
+type multiTenantOrgRepo struct {
+	bySubdomain map[string]*domain.Foundation
+	byID        map[string]*domain.Foundation
+	createdInst []*domain.Institution
+}
+
+func (r *multiTenantOrgRepo) CreateFoundation(context.Context, *domain.Foundation) error { return nil }
+func (r *multiTenantOrgRepo) FindFoundationBySubdomain(_ context.Context, subdomain string) (*domain.Foundation, error) {
+	f, ok := r.bySubdomain[subdomain]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	return f, nil
+}
+func (r *multiTenantOrgRepo) FindFoundationByID(_ context.Context, id string) (*domain.Foundation, error) {
+	f, ok := r.byID[id]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	return f, nil
+}
+func (r *multiTenantOrgRepo) CreateInstitution(_ context.Context, inst *domain.Institution) error {
+	r.createdInst = append(r.createdInst, inst)
+	return nil
+}
+func (r *multiTenantOrgRepo) ListInstitutions(context.Context) ([]domain.Institution, error) {
+	return nil, nil
+}
+func (r *multiTenantOrgRepo) CreatePosition(context.Context, *domain.Position) error { return nil }
+
+type multiTenantUserRepo struct {
+	rolesByTenant      map[string]string
+	membershipByTenant map[string]bool
+	assignments        map[string][]domain.Assignment
+}
+
+func (r *multiTenantUserRepo) Create(context.Context, *domain.User) error     { return nil }
+func (r *multiTenantUserRepo) CountByFoundation(context.Context) (int, error) { return 0, nil }
+func (r *multiTenantUserRepo) FindByNIKIndex(context.Context, []byte) (*domain.User, error) {
+	return nil, domain.ErrNotFound
+}
+func (r *multiTenantUserRepo) FindByNIY(context.Context, string) (*domain.User, error) {
+	return nil, domain.ErrNotFound
+}
+func (r *multiTenantUserRepo) List(context.Context) ([]domain.UserView, error)            { return nil, nil }
+func (r *multiTenantUserRepo) CreateAssignment(context.Context, *domain.Assignment) error { return nil }
+func (r *multiTenantUserRepo) FindActiveAssignment(context.Context, string) (*domain.Assignment, error) {
+	return nil, domain.ErrNotFound
+}
+func (r *multiTenantUserRepo) FindRoleByID(ctx context.Context, _ string) (string, error) {
+	tid, err := domain.TenantFromContext(ctx)
+	if err != nil {
+		return "", err
+	}
+	role, ok := r.rolesByTenant[tid]
+	if !ok {
+		return "", domain.ErrNotFound
+	}
+	return role, nil
+}
+func (r *multiTenantUserRepo) HasActiveMembership(ctx context.Context, userID string) (bool, error) {
+	tid, err := domain.TenantFromContext(ctx)
+	if err != nil {
+		return false, err
+	}
+	return r.membershipByTenant[tid+":"+userID], nil
+}
+func (r *multiTenantUserRepo) ListActiveAssignments(ctx context.Context, userID string) ([]domain.Assignment, error) {
+	tid, err := domain.TenantFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.assignments[tid+":"+userID], nil
+}
+
+type tenantSwitchAuditStore struct {
+	entries []*domain.AuditEntry
+}
+
+func (s *tenantSwitchAuditStore) Append(_ context.Context, e *domain.AuditEntry) error {
+	s.entries = append(s.entries, e)
+	return nil
+}
+
+type tenantSwitchAccounts struct {
+	byNIY map[string]*domain.LoginAccount
+}
+
+func (s *tenantSwitchAccounts) FindByNIY(_ context.Context, niy string) (*domain.LoginAccount, error) {
+	acc, ok := s.byNIY[niy]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	copy := *acc
+	return &copy, nil
+}
+func (s *tenantSwitchAccounts) FindByUserID(context.Context, string) (*domain.LoginAccount, error) {
+	return nil, domain.ErrNotFound
+}
+func (s *tenantSwitchAccounts) Save(context.Context, *domain.LoginAccount) error { return nil }
+
+type tenantSwitchNotifier struct{}
+
+func (tenantSwitchNotifier) SendOTP(context.Context, string, string, string) error { return nil }
+
+type tenantSwitchMFAStore struct{}
+
+func (tenantSwitchMFAStore) Save(context.Context, string, string, string) error { return nil }
+func (tenantSwitchMFAStore) Load(context.Context, string, string) (string, error) {
+	return "", domain.ErrNotFound
+}
+func (tenantSwitchMFAStore) Enable(context.Context, string, string) error { return nil }
+
+type tenantSwitchTOTP struct{}
+
+func (tenantSwitchTOTP) Generate(string, string) (string, string, error) {
+	return "SECRET", "otpauth://totp/Postren", nil
+}
+func (tenantSwitchTOTP) Validate(string, string, time.Time) bool { return true }
+
+func tenantSwitchTestSetup() (*fiber.App, *multiTenantUserRepo, *tenantSwitchAuditStore, *fakeTokenStore, string, string) {
+	idA := "01a22499-f801-7001-8188-939ea9b4bfca"
+	idB := "01a22499-f855-7055-95ac-b7c2cdd8e3ee"
+	orgRepo := &multiTenantOrgRepo{
+		bySubdomain: map[string]*domain.Foundation{
+			"pilot":    {ID: idA, Name: "Pilot A", Subdomain: "pilot"},
+			"tenant-b": {ID: idB, Name: "Tenant B", Subdomain: "tenant-b"},
+		},
+		byID: map[string]*domain.Foundation{
+			idA: {ID: idA, Name: "Pilot A", Subdomain: "pilot"},
+			idB: {ID: idB, Name: "Tenant B", Subdomain: "tenant-b"},
+		},
+	}
+	userRepo := &multiTenantUserRepo{
+		rolesByTenant: map[string]string{
+			idA: domain.RoleStaff,
+			idB: domain.RoleGuardian,
+		},
+		membershipByTenant: map[string]bool{
+			idA + ":user-1": true,
+			idB + ":user-1": true,
+		},
+		assignments: map[string][]domain.Assignment{
+			idA + ":user-1": {{ID: "a1", FoundationID: idA, UserID: "user-1", InstitutionID: "inst-a", PositionID: "pos-admin-a"}},
+			idB + ":user-1": {{ID: "a2", FoundationID: idB, UserID: "user-1", InstitutionID: "inst-b", PositionID: "pos-guardian-b"}},
+		},
+	}
+	permRepo := &fakePermRepo{
+		perms: []domain.PositionPermission{
+			{ID: "p1", FoundationID: idA, PositionID: "pos-admin-a", Action: "*", Scope: "foundation", Effect: domain.EffectAllow},
+			{ID: "p2", FoundationID: idB, PositionID: "pos-guardian-b", Action: "institution:manage", Scope: "foundation", Effect: domain.EffectDeny},
+		},
+	}
+	posLister := &fakePosLister{
+		positions: []domain.Position{
+			{ID: "pos-admin-a", FoundationID: idA, Name: "Admin A"},
+			{ID: "pos-guardian-b", FoundationID: idB, Name: "Guardian B"},
+		},
+	}
+	auditStore := &tenantSwitchAuditStore{}
+	auditSvc := application.NewAuditService(auditStore, time.Now)
+	tokenStore := &fakeTokenStore{}
+	hash, _ := application.HashPassword("secretpassword123")
+	accounts := &tenantSwitchAccounts{
+		byNIY: map[string]*domain.LoginAccount{
+			"20260021": {
+				Account: domain.Account{ID: "acc-1", UserID: "user-1", PasswordHash: hash, Status: "active"},
+				NIY:     "20260021", Email: "andi@pilot.postren.example",
+			},
+		},
+	}
+	sessions := &fakeSessionStore{sessions: map[string]string{"sess-user-1": "user-1"}}
+
+	deps := &api.Deps{
+		Organizations: application.NewOrganizationService(orgRepo),
+		Users:         application.NewUserService(userRepo, nil, time.Now),
+		Sessions:      sessions,
+		Audit:         auditSvc,
+		Tokens:        application.NewTokenService(tokenStore, time.Now),
+		Roles:         userRepo,
+		MFA:           application.NewMFAService(tenantSwitchMFAStore{}, tenantSwitchTOTP{}, time.Now),
+		Auth:          application.NewAuthService(accounts, sessions, tenantSwitchNotifier{}, time.Now),
+		Permissions:   application.NewPermissionService(permRepo, posLister, userRepo, time.Now),
+	}
+	return newApp(testConfig(), deps), userRepo, auditStore, tokenStore, idA, idB
+}
+
+func findCookie(cookies []*http.Cookie, name string) *http.Cookie {
+	for _, c := range cookies {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func TestTenantSwitchValidationAndAudit(t *testing.T) {
+	app, userRepo, auditStore, _, idA, idB := tenantSwitchTestSetup()
+
+	doSwitch := func(host, body string, cookies ...*http.Cookie) *http.Response {
+		req := httptest.NewRequest(http.MethodPost, "/app/tenant-switch", strings.NewReader(body))
+		req.Host = host
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-CSRF-Token", "csrf-1")
+		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "csrf-1"})
+		for _, ck := range cookies {
+			req.AddCookie(ck)
+		}
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+
+	// Missing CSRF -> 403
+	reqNoCSRF := httptest.NewRequest(http.MethodPost, "/app/tenant-switch", strings.NewReader("foundation_id="+idB))
+	reqNoCSRF.Host = "pilot.postren.example"
+	reqNoCSRF.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqNoCSRF.AddCookie(&http.Cookie{Name: "session_id", Value: "sess-user-1"})
+	respNoCSRF, _ := app.Test(reqNoCSRF)
+	respNoCSRF.Body.Close()
+	if respNoCSRF.StatusCode != http.StatusForbidden {
+		t.Fatalf("missing CSRF status = %d, want 403", respNoCSRF.StatusCode)
+	}
+
+	// Unauthenticated -> 401
+	if resp := doSwitch("pilot.postren.example", "foundation_id="+idB); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status = %d, want 401", resp.StatusCode)
+	}
+
+	sess := &http.Cookie{Name: "session_id", Value: "sess-user-1"}
+
+	// Missing foundation -> 400
+	if resp := doSwitch("pilot.postren.example", "", sess); resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("missing foundation status = %d, want 400", resp.StatusCode)
+	}
+
+	// Non-existent foundation -> 404
+	if resp := doSwitch("pilot.postren.example", "foundation=nonexistent", sess); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown foundation status = %d, want 404", resp.StatusCode)
+	}
+
+	// Unauthorized user without membership in B -> 403, no cookie, audit tenant.switch_denied
+	userRepo.membershipByTenant[idB+":user-1"] = false
+	respDenied := doSwitch("pilot.postren.example", "foundation_id="+idB, sess)
+	if respDenied.StatusCode != http.StatusForbidden {
+		t.Fatalf("unauthorized switch status = %d, want 403", respDenied.StatusCode)
+	}
+	if ck := findCookie(respDenied.Cookies(), "active_foundation"); ck != nil && ck.Value != "" {
+		t.Fatalf("unauthorized switch must not set active_foundation cookie, got %+v", ck)
+	}
+	if len(auditStore.entries) == 0 || auditStore.entries[len(auditStore.entries)-1].Action != "tenant.switch_denied" {
+		t.Fatalf("expected tenant.switch_denied audit, got %+v", auditStore.entries)
+	}
+
+	// Authorized user WITH active membership in B -> 303 /dashboard, HttpOnly SameSite=Strict cookie = idB, audit tenant.switch
+	userRepo.membershipByTenant[idB+":user-1"] = true
+	respOK := doSwitch("pilot.postren.example", "foundation=tenant-b", sess)
+	if respOK.StatusCode != http.StatusSeeOther || respOK.Header.Get("Location") != "/dashboard" {
+		t.Fatalf("authorized switch status=%d loc=%q, want 303 /dashboard", respOK.StatusCode, respOK.Header.Get("Location"))
+	}
+	ck := findCookie(respOK.Cookies(), "active_foundation")
+	if ck == nil || ck.Value != idB || !ck.HttpOnly || ck.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("unexpected active_foundation cookie: %+v (want value=%s)", ck, idB)
+	}
+	if auditStore.entries[len(auditStore.entries)-1].Action != "tenant.switch" || auditStore.entries[len(auditStore.entries)-1].FoundationID != idB {
+		t.Fatalf("expected tenant.switch audit in B, got %+v", auditStore.entries[len(auditStore.entries)-1])
+	}
+	_ = idA
+}
+
+func TestActiveFoundationCookieResolutionSecurityAndReevaluation(t *testing.T) {
+	app, userRepo, _, tokenStore, idA, idB := tenantSwitchTestSetup()
+	sess := &http.Cookie{Name: "session_id", Value: "sess-user-1"}
+
+	// 1. Valid active_foundation takes precedence over Host (even localhost without subdomain).
+	reqDash := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
+	reqDash.Host = "localhost:8090"
+	reqDash.AddCookie(sess)
+	reqDash.AddCookie(&http.Cookie{Name: "active_foundation", Value: idB})
+	respDash, err := app.Test(reqDash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	respDash.Body.Close()
+	if respDash.StatusCode != http.StatusOK {
+		t.Fatalf("hostless GET /dashboard with valid active_foundation status = %d, want 200", respDash.StatusCode)
+	}
+
+	// 2. Tampered / non-UUID / unknown active_foundation cookie -> 403 AND cookie cleared (MaxAge < 0).
+	for _, badVal := range []string{"not-a-uuid", "01a22499-0000-7000-8000-000000000000"} {
+		req := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
+		req.Host = "pilot.postren.example"
+		req.AddCookie(sess)
+		req.AddCookie(&http.Cookie{Name: "active_foundation", Value: badVal})
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("bad active_foundation=%q status = %d, want 403", badVal, resp.StatusCode)
+		}
+		cleared := findCookie(resp.Cookies(), "active_foundation")
+		if cleared == nil || cleared.MaxAge >= 0 {
+			t.Fatalf("expected cleared active_foundation cookie for %q, got %+v", badVal, cleared)
+		}
+	}
+
+	// 3. Revoked membership in active_foundation -> 403 AND cookie cleared.
+	userRepo.membershipByTenant[idB+":user-1"] = false
+	reqRevoked := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
+	reqRevoked.Host = "pilot.postren.example"
+	reqRevoked.AddCookie(sess)
+	reqRevoked.AddCookie(&http.Cookie{Name: "active_foundation", Value: idB})
+	respRevoked, _ := app.Test(reqRevoked)
+	respRevoked.Body.Close()
+	if respRevoked.StatusCode != http.StatusForbidden {
+		t.Fatalf("revoked membership status = %d, want 403", respRevoked.StatusCode)
+	}
+	if cleared := findCookie(respRevoked.Cookies(), "active_foundation"); cleared == nil || cleared.MaxAge >= 0 {
+		t.Fatalf("expected cleared cookie on revoked membership, got %+v", cleared)
+	}
+	userRepo.membershipByTenant[idB+":user-1"] = true
+
+	// 4. POST /app/api-tokens respects active_foundation (403 on unauthorized, 201 targeting idB when authorized).
+	userRepo.membershipByTenant[idB+":user-1"] = false
+	reqTokBad := httptest.NewRequest(http.MethodPost, "/app/api-tokens", nil)
+	reqTokBad.Host = "pilot.postren.example"
+	reqTokBad.Header.Set("X-CSRF-Token", "csrf-1")
+	reqTokBad.AddCookie(&http.Cookie{Name: "csrf_token", Value: "csrf-1"})
+	reqTokBad.AddCookie(sess)
+	reqTokBad.AddCookie(&http.Cookie{Name: "active_foundation", Value: idB})
+	respTokBad, _ := app.Test(reqTokBad)
+	respTokBad.Body.Close()
+	if respTokBad.StatusCode != http.StatusForbidden {
+		t.Fatalf("/app/api-tokens unauthorized active_foundation status = %d, want 403", respTokBad.StatusCode)
+	}
+
+	userRepo.membershipByTenant[idB+":user-1"] = true
+	reqTokOK := httptest.NewRequest(http.MethodPost, "/app/api-tokens", nil)
+	reqTokOK.Host = "pilot.postren.example"
+	reqTokOK.Header.Set("X-CSRF-Token", "csrf-1")
+	reqTokOK.AddCookie(&http.Cookie{Name: "csrf_token", Value: "csrf-1"})
+	reqTokOK.AddCookie(sess)
+	reqTokOK.AddCookie(&http.Cookie{Name: "active_foundation", Value: idB})
+	respTokOK, _ := app.Test(reqTokOK)
+	respTokOK.Body.Close()
+	if respTokOK.StatusCode != http.StatusCreated || len(tokenStore.saved) == 0 || tokenStore.saved[len(tokenStore.saved)-1].FoundationID != idB {
+		t.Fatalf("/app/api-tokens with active_foundation=%s status=%d saved=%+v", idB, respTokOK.StatusCode, tokenStore.saved)
+	}
+
+	// 5. requirePlatformAdmin routes (/app/mfa/enroll) honor active_foundation & reject unauthorized cookie.
+	userRepo.rolesByTenant[idB] = domain.RolePlatformAdmin
+	reqAdmin := httptest.NewRequest(http.MethodPost, "/app/mfa/enroll", nil)
+	reqAdmin.Host = "pilot.postren.example"
+	reqAdmin.Header.Set("X-CSRF-Token", "csrf-1")
+	reqAdmin.AddCookie(&http.Cookie{Name: "csrf_token", Value: "csrf-1"})
+	reqAdmin.AddCookie(sess)
+	reqAdmin.AddCookie(&http.Cookie{Name: "active_foundation", Value: idB})
+	respAdmin, _ := app.Test(reqAdmin)
+	respAdmin.Body.Close()
+	if respAdmin.StatusCode != http.StatusOK {
+		t.Fatalf("requirePlatformAdmin under switched foundation status = %d, want 200", respAdmin.StatusCode)
+	}
+	userRepo.rolesByTenant[idB] = domain.RoleGuardian
+
+	// 6. Permission re-evaluation across switch: allowed in Foundation A, denied (403) after switching to Foundation B.
+	postInst := func(activeID string) int {
+		req := httptest.NewRequest(http.MethodPost, "/institutions", strings.NewReader("name=SD+Baru&type=school&education_level=SD"))
+		req.Host = "pilot.postren.example"
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-CSRF-Token", "csrf-1")
+		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "csrf-1"})
+		req.AddCookie(sess)
+		if activeID != "" {
+			req.AddCookie(&http.Cookie{Name: "active_foundation", Value: activeID})
+		}
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if got := postInst(idA); got != http.StatusSeeOther {
+		t.Fatalf("POST /institutions in Foundation A status = %d, want 303", got)
+	}
+	if got := postInst(idB); got != http.StatusForbidden {
+		t.Fatalf("POST /institutions in Foundation B status = %d, want 403", got)
+	}
+
+	// 7. Unauthenticated login ignores active_foundation cookie and clears stale cookie on success.
+	reqLogin := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader("niy=20260021&password=secretpassword123"))
+	reqLogin.Host = "pilot.postren.example"
+	reqLogin.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqLogin.AddCookie(&http.Cookie{Name: "active_foundation", Value: "not-a-uuid"})
+	respLogin, _ := app.Test(reqLogin)
+	respLogin.Body.Close()
+	if respLogin.StatusCode != http.StatusSeeOther || respLogin.Header.Get("Location") != "/dashboard" {
+		t.Fatalf("POST /login status=%d loc=%q, want 303 /dashboard", respLogin.StatusCode, respLogin.Header.Get("Location"))
+	}
+	if cleared := findCookie(respLogin.Cookies(), "active_foundation"); cleared == nil || cleared.MaxAge >= 0 {
+		t.Fatalf("expected POST /login to clear stale active_foundation cookie, got %+v", cleared)
+	}
+}

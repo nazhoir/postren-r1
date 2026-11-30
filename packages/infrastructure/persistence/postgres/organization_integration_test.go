@@ -236,3 +236,19 @@ func TestFoundationDuplicateSubdomain(t *testing.T) {
 		t.Fatalf("duplicate subdomain: got %v", err)
 	}
 }
+
+func TestFindFoundationByID(t *testing.T) {
+	resetDB(t)
+	ctx := context.Background()
+	created, err := testSvc.CreateFoundation(ctx, "Yayasan ByID", "by-id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := testSvc.ResolveFoundationByID(ctx, created.ID)
+	if err != nil || got.ID != created.ID || got.Subdomain != "by-id" {
+		t.Fatalf("ResolveFoundationByID = %+v err=%v", got, err)
+	}
+	if _, err := testSvc.ResolveFoundationByID(ctx, "01a22499-0000-7000-8000-000000000000"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("unknown ID err = %v, want ErrNotFound", err)
+	}
+}

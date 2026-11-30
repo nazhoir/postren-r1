@@ -46,6 +46,19 @@ func (r *OrganizationRepository) FindFoundationBySubdomain(ctx context.Context, 
 	return &foundation, err
 }
 
+func (r *OrganizationRepository) FindFoundationByID(ctx context.Context, id string) (*domain.Foundation, error) {
+	var foundation domain.Foundation
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		return tx.QueryRow(ctx,
+			`SELECT id, name, subdomain FROM foundation WHERE id = $1 AND deleted_at IS NULL`,
+			id).Scan(&foundation.ID, &foundation.Name, &foundation.Subdomain)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	return &foundation, err
+}
+
 func (r *OrganizationRepository) CreateInstitution(ctx context.Context, institution *domain.Institution) error {
 	return r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		if err := SetTenant(ctx, tx); err != nil {
