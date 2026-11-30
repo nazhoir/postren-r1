@@ -268,7 +268,7 @@ func (e *PermissionEvaluator) Evaluate(assignments []RoleAssignment, permission 
 
 // EvaluateForTarget evaluates permission against a specific targetScope and
 // targetScopeID. Scoped denies override allows covering the same target without
-// cancelling distinct-target allows (AC-01-03-01), and the narrowest matching
+// canceling distinct-target allows (AC-01-03-01), and the narrowest matching
 // allow wins deterministically (AC-01-03-01b).
 func (e *PermissionEvaluator) EvaluateForTarget(assignments []RoleAssignment, permission Permission, targetScope Scope, targetScopeID string, now time.Time) (bool, Scope) {
 	if e == nil {

@@ -104,7 +104,7 @@ func TestScopesCanonicalHierarchyAndParse(t *testing.T) {
 		if err != nil || parsed != sc {
 			t.Fatalf("ParseScope(%q) = %v, %v; want %v", wantOrder[i], parsed, err, sc)
 		}
-		if i > 0 && !(scopes[i-1] < sc) {
+		if i > 0 && scopes[i-1] >= sc {
 			t.Fatalf("expected %s < %s", scopes[i-1].String(), sc.String())
 		}
 	}
