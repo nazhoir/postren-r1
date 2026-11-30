@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -161,11 +162,11 @@ func (r *UserRepository) HasActiveMembership(ctx context.Context, userID string)
 				COUNT(*),
 				COUNT(*) FILTER (
 					WHERE deleted_at IS NULL
-					  AND valid_from <= CURRENT_DATE
-					  AND (valid_until IS NULL OR valid_until >= CURRENT_DATE)
+					  AND valid_from <= $2::date
+					  AND (valid_until IS NULL OR valid_until >= $2::date)
 				)
 			FROM assignment
-			WHERE user_id = $1`, userID).Scan(&totalAssignments, &activeAssignments); err != nil {
+			WHERE user_id = $1`, userID, time.Now()).Scan(&totalAssignments, &activeAssignments); err != nil {
 			return err
 		}
 		if totalAssignments > 0 {
@@ -230,9 +231,9 @@ func (r *UserRepository) FindActiveAssignment(ctx context.Context, userID string
 			SELECT id, foundation_id, user_id, institution_id, position_id, valid_from, valid_until
 			FROM assignment
 			WHERE user_id = $1 AND deleted_at IS NULL
-			  AND valid_from <= CURRENT_DATE
-			  AND (valid_until IS NULL OR valid_until >= CURRENT_DATE)
-			ORDER BY valid_from DESC LIMIT 1`, userID).
+			  AND valid_from <= $2::date
+			  AND (valid_until IS NULL OR valid_until >= $2::date)
+			ORDER BY valid_from DESC LIMIT 1`, userID, time.Now()).
 			Scan(&assignment.ID, &assignment.FoundationID, &assignment.UserID,
 				&assignment.InstitutionID, &assignment.PositionID, &assignment.ValidFrom, &assignment.ValidUntil)
 	})
@@ -253,9 +254,9 @@ func (r *UserRepository) ListActiveAssignments(ctx context.Context, userID strin
 			FROM assignment
 			WHERE user_id = $1
 			  AND deleted_at IS NULL
-			  AND valid_from <= CURRENT_DATE
-			  AND (valid_until IS NULL OR valid_until >= CURRENT_DATE)
-			ORDER BY valid_from DESC, id ASC`, userID)
+			  AND valid_from <= $2::date
+			  AND (valid_until IS NULL OR valid_until >= $2::date)
+			ORDER BY valid_from DESC, id ASC`, userID, time.Now())
 		if err != nil {
 			return err
 		}
