@@ -28,14 +28,19 @@ templ Base(title string) {
 					.find((part) => part.startsWith('csrf_token='))
 					?.split('=')[1];
 				if (csrf) {
-					document.querySelectorAll('form[method="post"]').forEach((form) => {
-						if (form.querySelector('input[name="csrf_token"]')) return;
-						const field = document.createElement('input');
-						field.type = 'hidden';
-						field.name = 'csrf_token';
-						field.value = decodeURIComponent(csrf);
-						form.appendChild(field);
-					});
+					const addFields = () => {
+						document.querySelectorAll('form[method="post"]').forEach((form) => {
+							if (form.querySelector('input[name="csrf_token"]')) return;
+							const field = document.createElement('input');
+							field.type = 'hidden';
+							field.name = 'csrf_token';
+							field.value = decodeURIComponent(csrf);
+							form.appendChild(field);
+						});
+					};
+					addFields();
+					// Dialog content may be mounted after load; cover those forms too.
+					new MutationObserver(addFields).observe(document.body, { childList: true, subtree: true });
 				}
 			</script>
 		</body>

@@ -37,6 +37,7 @@ import (
 	"postren/packages/domain"
 	"postren/packages/infrastructure/persistence/postgres"
 	"postren/packages/infrastructure/security"
+	"postren/packages/infrastructure/worker"
 	"postren/packages/observability"
 	"postren/packages/ui/components/icon"
 )
@@ -88,6 +89,19 @@ func consumeFlash(c fiber.Ctx, path string, secure bool) string {
 	return flash.Kind
 }
 
+// webhookOutboxDeliverer adapts the worker's tenant-aware seam to the webhook
+// service. Tenant always comes from the outbox row, never from a request body.
+type webhookOutboxDeliverer struct {
+	service *application.WebhookService
+}
+
+func (d webhookOutboxDeliverer) Deliver(ctx context.Context, foundationID, id, eventType string, payload []byte) error {
+	if d.service == nil {
+		return fmt.Errorf("webhook service is not configured")
+	}
+	return d.service.Deliver(domain.WithTenant(ctx, foundationID), id, eventType, payload)
+}
+
 type poolReadiness struct {
 	pool *pgxpool.Pool
 }
@@ -108,7 +122,10 @@ func main() {
 	}
 	setupLogger(cfg)
 
-	deps, cleanup, err := buildDeps(context.Background(), cfg)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	deps, cleanup, err := buildDeps(ctx, cfg)
 	if err != nil {
 		slog.Error("dependency_setup_failed", "error", err)
 		os.Exit(1)
@@ -121,9 +138,6 @@ func main() {
 		cleanup()
 		os.Exit(1)
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	app := newApp(cfg, deps)
 	serveErr := make(chan error, 1)
@@ -170,8 +184,18 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 		return nil, nil, err
 	}
 	var closeOnce sync.Once
+	var platformPool *pgxpool.Pool
+	var workerCancel context.CancelFunc
+	var workerDone chan struct{}
 	cleanup := func() {
 		closeOnce.Do(func() {
+			if workerCancel != nil {
+				workerCancel()
+				<-workerDone
+			}
+			if platformPool != nil {
+				platformPool.Close()
+			}
 			pool.Close()
 		})
 	}
@@ -222,6 +246,38 @@ func buildDeps(ctx context.Context, cfg config.Config) (*api.Deps, func(), error
 	webhookService := application.NewWebhookService(
 		postgres.NewWebhookRepository(pool), auditService, webhookSigner, cfg.WebhookURL, time.Now,
 	)
+
+	// The platform pool has BYPASSRLS, which is required to poll outbox rows
+	// across tenants. Without it the worker would silently see no rows.
+	if cfg.PlatformDatabaseURL == "" {
+		slog.Info("outbox_worker_disabled", "reason", "PLATFORM_DATABASE_URL is empty")
+	} else if webhookSigner == nil {
+		slog.Info("outbox_worker_disabled", "reason", "WEBHOOK_MASTER_SECRET is empty")
+	} else {
+		platformPool, err = postgres.NewPoolWithConfig(ctx, cfg.PlatformDatabaseURL, postgres.PoolConfig{
+			MaxConns: cfg.DBMaxConns,
+			MinConns: cfg.DBMinConns,
+		})
+		if err != nil {
+			cleanup()
+			return nil, nil, err
+		}
+		outboxWorker := worker.NewOutboxWorker(
+			postgres.NewOutboxRepository(platformPool),
+			webhookOutboxDeliverer{service: webhookService},
+			0, 0, time.Now,
+		)
+		workerCtx, cancel := context.WithCancel(ctx)
+		workerCancel = cancel
+		workerDone = make(chan struct{})
+		go func() {
+			defer close(workerDone)
+			if err := outboxWorker.Run(workerCtx); err != nil {
+				slog.Warn("outbox_worker_stopped", "error", err)
+			}
+		}()
+	}
+
 	ppdbService := application.NewPPDBService(
 		postgres.NewPPDBRepository(pool), userService, consentService,
 		turnstile, auditService, time.Now,
