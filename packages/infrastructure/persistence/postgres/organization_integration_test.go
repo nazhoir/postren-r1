@@ -22,8 +22,9 @@ import (
 // One Postgres container per package (PL-041/Q9), shared by tests with TRUNCATE
 // between cases. The app connects as a non-superuser so RLS is effective.
 var (
-	testPool *pgxpool.Pool
-	testSvc  *application.OrganizationService
+	testPool   *pgxpool.Pool
+	testAppDSN string
+	testSvc    *application.OrganizationService
 )
 
 func TestMain(m *testing.M) {
@@ -89,6 +90,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public TO
 	admin.Close()
 
 	appDSN := strings.Replace(dsn, "postren:postren@", "postren_app:app@", 1)
+	testAppDSN = appDSN
 	testPool, err = pgxpool.New(ctx, appDSN)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -144,7 +146,7 @@ func splitStatements(sql string) []string {
 func resetDB(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	_, err := testPool.Exec(ctx, `TRUNCATE position_permission, idempotency_key, guardian_student, classroom_enrollment, webhook_subscription, grade, ppdb_application, attendance, invoice, payment_ledger, institution, position, assignment, consent, account, session, verification, audit_log, api_token, outbox_event, major, subject, classroom, academic_year, "user", foundation CASCADE`)
+	_, err := testPool.Exec(ctx, `TRUNCATE position_permission, idempotency_key, guardian_student, classroom_enrollment, student_major_enrollment, auth_challenge, webhook_subscription, grade, ppdb_application, attendance, invoice, payment_ledger, institution, position, assignment, consent, account, session, verification, audit_log, api_token, outbox_event, major, subject, classroom, academic_year, "user", foundation CASCADE`)
 	if err != nil {
 		t.Fatal(err)
 	}
