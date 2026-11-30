@@ -1,4 +1,4 @@
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -43,4 +43,7 @@ export async function login(page: Page): Promise<void> {
   await page.getByTestId('login-niy').fill(env('E2E_NIY'));
   await page.getByTestId('login-password').fill(env('E2E_PASSWORD'));
   await page.getByTestId('login-submit').click();
+  // WebKit may still be committing the form POST when this helper returns;
+  // a following goto() would cancel it and leave the session unset.
+  await expect(page).toHaveURL(/\/(?:dashboard|change-password)(?:[/?#]|$)/);
 }
