@@ -15,30 +15,30 @@ User Acceptance Testing (UAT) R1 membuktikan bahwa alur operasional inti Postren
 ## 2. Organisasi Pilot & Jadwal Pelaksanaan (`BL-006` REOPENED)
 
 > [!WARNING]
-> Sesuai keputusan **Q3**, blocker `BL-006` dibuka kembali hingga **yayasan pilot nyata** terakuisisi dan dikonfirmasi secara tertulis sebelum UAT Go-Live R1 dimulai. Jangan mengarang nama yayasan atau tanggal pelaksanaan.
+> Sesuai keputusan **Q3**, blocker `BL-006` tetap dibuka kembali hingga **yayasan pilot nyata** terakuisisi dan dikonfirmasi secara tertulis sebelum UAT Go-Live R1 dimulai. Sesuai instruksi PO, identitas di §2.1–§2.2 kini memakai **data faker berlabel** untuk latihan lokal. Data ini **bukan komitmen, bukan peserta nyata, dan bukan tanggal nyata**; tidak boleh dipakai untuk menutup `BL-006` atau menandatangani tabel Go / No-Go.
 
-### 2.1 Profil Yayasan Pilot (Placeholder Terstruktur)
+### 2.1 Profil Yayasan Pilot (data faker untuk latihan lokal)
 
 | Item | Nilai / Target |
 |---|---|
-| Nama Yayasan Pilot | `[TBD — Diisi setelah komitmen pilot BL-006]` |
-| Skala Target (PL-036) | 1 yayasan, 1–2 lembaga, < 500 siswa, web responsif, impor CSV/form |
-| PIC Yayasan (Sponsor Pilot) | `[TBD — Nama & Jabatan]` |
-| Peserta Persona: Admin Yayasan | `[TBD — Minimal 1 orang]` |
-| Peserta Persona: Staf / TU | `[TBD — Minimal 1 orang]` |
-| Peserta Persona: Guru | `[TBD — Minimal 2 orang lintas lembaga bila tersedia]` |
-| Peserta Persona: Wali Siswa | `[TBD — Minimal 2 orang]` |
+| Nama Yayasan Pilot | `Yayasan Faker Cahaya Nusantara` (faker, bukan yayasan nyata) |
+| Skala Target (PL-036) | 1 yayasan, 1–2 lembaga, < 500 siswa, web responsif, impor CSV/form — angka faker: 1 yayasan, 2 lembaga, 348 siswa |
+| PIC Yayasan (Sponsor Pilot) | `Dewi Anggraini-Faker`, `Kepala Yayasan (faker)` — tidak ada bukti tertulis |
+| Peserta Persona: Admin Yayasan | `Satria Prakoso-Faker` (`FAKER-NIY-0001`) |
+| Peserta Persona: Staf / TU | `RinaHandayani-Faker` (`FAKER-NIY-0002`) |
+| Peserta Persona: Guru | `Budi Santoso-Faker` (`FAKER-NIY-0003`), `Sari Wulandari-Faker` (`FAKER-NIY-0004`) |
+| Peserta Persona: Wali Siswa | `Andi Kurniawan-Faker` (`FAKER-NIY-0005`), `Maya Larasati-Faker` (`FAKER-NIY-0006`) |
 | Fasilitator & QA Lead | `[TBD — Human Reviewer / QA Lead]` |
 
-### 2.2 Jadwal UAT (Placeholder Terstruktur)
+### 2.2 Jadwal UAT (label faker, bukan tanggal nyata)
 
 | Tahap | Target Waktu | Keluaran |
 |---|---|---|
-| 1. Persiapan Staging & Seed Pilot | `[TBD — H-3]` | Lingkungan `staging` hijau (`/healthz`, `/readyz`), akun admin awal & kode aktivasi siap |
-| 2. Sesi Orientasi Peserta (60 menit) | `[TBD — H-1]` | Demo alur login/klaim, pembagian akun uji, cara lapor temuan + `request_id` |
-| 3. Eksekusi UAT Berbasis Persona | `[TBD — Hari 1–3]` | Seluruh skenario `UAT-ADM/STF/GRU/WLI` dieksekusi di desktop & mobile |
-| 4. Triage, Perbaikan & Retest | `[TBD — Hari 4–5]` | Seluruh temuan BLOCKER/HIGH diperbaiki dengan regression test & diverifikasi ulang pelapor |
-| 5. Rapat Keputusan Go / No-Go R1 | `[TBD — Hari 6]` | Tabel Sign-Off §7 ditandatangani |
+| 1. Persiapan Staging & Seed Pilot | `H-3 (faker)` | Lingkungan `staging` hijau (`/healthz`, `/readyz`), akun admin awal & kode aktivasi siap |
+| 2. Sesi Orientasi Peserta (60 menit) | `H-1 (faker)` | Demo alur login/klaim, pembagian akun uji, cara lapor temuan + `request_id` |
+| 3. Eksekusi UAT Berbasis Persona | `Hari 1–3 (faker)` | Seluruh skenario `UAT-ADM/STF/GRU/WLI` dieksekusi di desktop & mobile |
+| 4. Triage, Perbaikan & Retest | `Hari 4–5 (faker)` | Seluruh temuan BLOCKER/HIGH diperbaiki dengan regression test & diverifikasi ulang pelapor |
+| 5. Rapat Keputusan Go / No-Go R1 | `Hari 6 (faker)` | Tabel Sign-Off §7 ditandatangani |
 
 ## 3. Lingkungan, Perangkat & Data Uji
 

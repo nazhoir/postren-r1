@@ -1,6 +1,6 @@
 # Paket Pilot R1, BL-006
 
-Status: **TEMPLATE, BELUM TERISI**. Paket ini menyiapkan seluruh artefak akuisisi dan UAT pilot. Semua field bertanda `[TBD]` wajib diisi oleh Product Owner / Sponsor berdasarkan komitmen tertulis yang nyata. Sesuai `uat-plan.md` §2 dan keputusan `Q3`, nama yayasan, nama peserta, dan tanggal **dilarang dikarang**.
+Status: **DATA FAKER UNTUK LATIHAN LOKAL**. Identitas yayasan, PIC, dan 6 peserta di `pilot-profile.md` dan `personas-and-participants.md` diisi dengan faker berlabel atas instruksi PO. Field yang tetap `[TBD]` adalah bukti, akun staging, tanda tangan, dan jadwal nyata — tidak boleh diisi dari faker. Sesuai `uat-plan.md` §2 dan keputusan `Q3`, `BL-006` tetap **REOPENED** sampai yayasan nyata dikonfirmasi tertulis.
 
 ## Isi paket
 
@@ -21,6 +21,7 @@ Dokumen induknya tetap `docs/project-management/uat-plan.md`. Paket ini **meleng
 3. Tandai field yang belum tersedia dengan `[TBD]`, bukan dengan perkiraan.
 4. Setiap skenario yang lulus wajib memiliki bukti: `request_id`, URL halaman, browser dan viewport, serta screenshot atau rekaman singkat.
 5. Status `PASS` hanya boleh dicatat setelah pelapor peserta mengonfirmasi, bukan setelah kode berhasil dijalankan.
+6. Data faker hanya untuk latihan pengisian dokumen dan alur lokal. Tidak boleh dipakai sebagai bukti komitmen, peserta hadir, atau tanda tangan, dan tidak menutup `BL-006`.
 
 ## Syarat BL-006 dinyatakan CLOSED
 
