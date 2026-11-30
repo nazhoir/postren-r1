@@ -74,19 +74,6 @@ func newFixture(password string) (*AuthService, *memoryAccounts, *memorySessions
 	return svc, accounts, sessions, notifier, clock
 }
 
-type fakeMFA struct {
-	calls    int
-	wantCode string
-}
-
-func (f *fakeMFA) Verify(_ context.Context, _, _, code string) error {
-	f.calls++
-	if code != f.wantCode {
-		return errors.New("invalid code")
-	}
-	return nil
-}
-
 type fakeChallengeIssuer struct {
 	method string
 	token  string
