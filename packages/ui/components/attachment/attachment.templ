@@ -117,7 +117,7 @@ func attachmentClasses(size Size, orientation Orientation) string {
 	if orientation == OrientationVertical {
 		o = "w-24 has-data-[slot=attachment-content]:w-30 flex-col"
 	}
-	return utils.CN("rounded-none w-fit focus-within:ring-1 focus-within:ring-ring/30 group/attachment relative flex max-w-full min-w-0 shrink-0 flex-wrap border bg-card text-card-foreground transition-colors has-[>a,>button]:hover:bg-muted/50 data-[state=error]:border-destructive/30 data-[state=idle]:border-dashed", s, o)
+	return utils.CN("rounded-none w-fit focus-within:ring-1 focus-within:ring-ring group/attachment relative flex max-w-full min-w-0 shrink-0 flex-wrap border bg-card text-card-foreground transition-colors has-[>a,>button]:hover:bg-muted/50 data-[state=error]:border-destructive/30 data-[state=idle]:border-dashed", s, o)
 }
 
 func mediaClasses(variant MediaVariant) string {

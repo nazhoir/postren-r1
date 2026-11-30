@@ -28,6 +28,8 @@ templ Staff(data StaffData) {
 						<h1 class="text-2xl font-semibold">SDM dan Jabatan</h1>
 						if data.ErrorMessage != "" {
 							@errorNotice("", "Data SDM gagal dimuat", data.ErrorMessage + " Periksa koneksi lalu muat ulang halaman.")
+						} else if data.Loading {
+							@loadingNotice("Memuat data SDM dan jabatan...")
 						} else {
 							@formError(data.FieldErrors)
 							<section class="flex flex-col gap-4 border border-border bg-card p-4 sm:p-6" aria-labelledby="staff-position-heading">
@@ -126,6 +128,7 @@ templ Staff(data StaffData) {
 						}
 					</div>
 				}
+				<footer class="border-t border-border px-4 py-4 text-sm text-muted-foreground">Postren</footer>
 			</div>
 		}
 	}

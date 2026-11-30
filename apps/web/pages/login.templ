@@ -8,22 +8,28 @@ import (
 
 templ Login() {
 	@layouts.Base("Login dan Klaim Akun - Postren") {
-		<main id="main" class="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10">
-			<h1 class="sr-only">Login dan Klaim Akun</h1>
-			<div class="flex w-full max-w-sm flex-col gap-6">
-				<a href="/" class="flex items-center gap-2 self-center font-medium">
-					@icon.Logo()
-					Postren
-				</a>
-				@login.LoginForm(nil)
-			</div>
-		</main>
+		<div class="flex min-h-svh flex-col">
+			<main id="main" class="flex flex-1 flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10">
+				<h1 class="sr-only">Login dan Klaim Akun</h1>
+				<div class="flex w-full max-w-sm flex-col gap-6">
+					<a href="/" class="flex min-h-11 items-center gap-2 self-center px-2 font-medium focus-visible:ring-2 focus-visible:ring-ring">
+						@icon.Logo()
+						Postren
+					</a>
+					@login.LoginForm(nil)
+				</div>
+			</main>
+			<footer class="border-t border-border px-6 py-4 text-sm text-muted-foreground">Postren</footer>
+		</div>
 	}
 }
 
 templ LoginFeedback(message string) {
-	<div id="login-feedback" role="status" class="flex flex-col gap-2 rounded-md border border-border bg-card p-4 text-sm text-foreground">
-		<p>{ message }</p>
-		<a href="/dashboard" class="underline underline-offset-4">Buka dashboard</a>
+	<div id="login-feedback" role="alert" aria-live="polite" class="flex flex-col gap-2 border border-destructive bg-card p-4 text-sm text-destructive">
+		<div class="flex items-start gap-2">
+			@icon.CircleAlert(icon.Props{Class: "size-4 shrink-0", Attributes: templ.Attributes{"aria-hidden": "true"}})
+			<span>{ message }</span>
+		</div>
+		<a href="/login" class="inline-flex min-h-11 items-center justify-center self-start text-foreground underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring">Kembali ke masuk</a>
 	</div>
 }

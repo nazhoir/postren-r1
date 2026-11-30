@@ -5,12 +5,16 @@ import (
 	"postren/packages/ui/components/button"
 	"postren/packages/ui/components/card"
 	"postren/packages/ui/components/field"
+	"postren/packages/ui/components/icon"
 	"postren/packages/ui/components/input"
 )
 
 templ fieldError(errs FieldErrors, field string) {
 	if errs.Has(field) {
-		<p id={ field + "-error" } role="alert" class="mt-1 text-sm text-destructive">{ errs[field] }</p>
+		<p id={ field + "-error" } role="alert" class="mt-1 flex items-start gap-2 text-sm text-destructive">
+			@icon.CircleAlert(icon.Props{Class: "size-4 shrink-0", Attributes: templ.Attributes{"aria-hidden": "true"}})
+			<span>{ errs[field] }</span>
+		</p>
 	}
 }
 
@@ -24,12 +28,17 @@ templ LoginForm(errs FieldErrors) {
 	<div id="login-form" class="flex flex-col gap-6">
 		if len(errs) > 0 {
 			@alert.Alert(alert.Props{Variant: alert.VariantDestructive, Attributes: templ.Attributes{"aria-live": "polite"}}) {
-				<p>Periksa kembali isian berikut:</p>
-				<ul class="list-disc pl-5">
-					for _, message := range errs {
-						<li>{ message }</li>
-					}
-				</ul>
+				@icon.CircleAlert(icon.Props{Class: "size-4", Attributes: templ.Attributes{"aria-hidden": "true"}})
+				@alert.Title() {
+					Periksa kembali isian berikut:
+				}
+				@alert.Description() {
+					<ul class="list-disc pl-5">
+						for _, message := range errs {
+							<li>{ message }</li>
+						}
+					</ul>
+				}
 			}
 		}
 		@card.Card() {
@@ -52,6 +61,7 @@ templ LoginForm(errs FieldErrors) {
 							@input.Input(input.Props{
 								ID:          "niy",
 								Name:        "niy",
+								Class:       "min-h-11",
 								Placeholder: "Masukkan NIY",
 								Required:    true,
 								Attributes:  niyAttrs,
@@ -66,6 +76,7 @@ templ LoginForm(errs FieldErrors) {
 								ID:         "password",
 								Name:       "password",
 								Type:       "password",
+								Class:      "min-h-11",
 								Required:   true,
 								Attributes: passwordAttrs,
 							})
@@ -76,7 +87,7 @@ templ LoginForm(errs FieldErrors) {
 								Masuk
 							}
 							@field.Description(field.DescriptionProps{Class: "text-center"}) {
-								Belum punya akun? <a href="/claim" class="underline underline-offset-4">Klaim akun baru</a>.
+								Belum punya akun? <a href="/claim" class="inline-flex min-h-11 items-center justify-center underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring">Klaim akun baru</a>.
 							}
 						}
 					}

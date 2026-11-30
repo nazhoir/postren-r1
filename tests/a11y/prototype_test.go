@@ -38,6 +38,10 @@ func TestPrototypeAccessibilityInvariants(t *testing.T) {
 					strings.Contains(html, `aria-controls="mobileMenu"`)},
 				{"mobile sheet", strings.Contains(html, `id="mobileMenu"`) &&
 					strings.Contains(html, `role="dialog"`)},
+				{"archive comment", strings.Contains(html, "ARSIP HISTORIS")},
+				{"archive banner", strings.Contains(html, `class="prototype-archive-banner"`) &&
+					strings.Contains(html, `aria-label="Arsip historis"`) &&
+					strings.Contains(html, "Arsip Historis")},
 			}
 			for _, check := range checks {
 				if !check.ok {
@@ -60,5 +64,13 @@ func TestPrototypeAccessibilityInvariants(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	styles, err := os.ReadFile(filepath.Join(prototypeDir, "styles.css"))
+	if err != nil {
+		t.Fatalf("read prototype styles.css: %v", err)
+	}
+	if !strings.Contains(string(styles), ".prototype-archive-banner") {
+		t.Errorf("docs/design/prototype/styles.css missing .prototype-archive-banner styling")
 	}
 }

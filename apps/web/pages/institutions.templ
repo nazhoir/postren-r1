@@ -41,8 +41,8 @@ templ errorNotice(testID, title, detail string) {
 }
 
 templ loadingNotice(message string) {
-	<div role="status" aria-live="polite" class="flex items-center gap-2 text-sm text-muted-foreground">
-		@spinner.Spinner()
+	<div role="status" aria-live="polite" aria-busy="true" class="flex items-center gap-2 text-sm text-muted-foreground">
+		@spinner.Spinner(spinner.Props{Attributes: templ.Attributes{"aria-hidden": "true"}})
 		<span>{ message }</span>
 	</div>
 }
@@ -58,8 +58,9 @@ templ emptyNotice(testID, title, detail, href, action string) {
 
 templ fieldErrorAs(errs login.FieldErrors, key, id string) {
 	if errs.Has(key) {
-		@field.Error(field.ErrorProps{ID: id, Attributes: templ.Attributes{"aria-live": "polite"}}) {
-			{ errs[key] }
+		@field.Error(field.ErrorProps{ID: id, Class: "flex items-start gap-2", Attributes: templ.Attributes{"aria-live": "polite"}}) {
+			@icon.CircleAlert(icon.Props{Class: "size-4 shrink-0", Attributes: templ.Attributes{"aria-hidden": "true"}})
+			<span>{ errs[key] }</span>
 		}
 	}
 }
@@ -303,15 +304,11 @@ templ Institutions(data InstitutionsData) {
 									}
 									@field.Field(field.Props{Orientation: field.OrientationHorizontal}) {
 										@checkbox.Checkbox(checkbox.Props{ID: "academic-year-active", Name: "active", Value: "true", DefaultChecked: true, Attributes: activeAttrs})
-										@field.Label(field.LabelProps{For: "academic-year-active"}) {
+										@field.Label(field.LabelProps{For: "academic-year-active", Class: "min-h-11"}) {
 											Jadikan aktif
 										}
 									}
-									if data.FieldErrors.Has("active") {
-										@field.Error(field.ErrorProps{ID: "active-error", Attributes: templ.Attributes{"aria-live": "polite"}}) {
-											{ data.FieldErrors["active"] }
-										}
-									}
+									@fieldErrorAs(data.FieldErrors, "active", "active-error")
 									@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "academic-year-submit"}}) {
 										Simpan tahun ajaran
 									}
@@ -320,6 +317,7 @@ templ Institutions(data InstitutionsData) {
 						}
 					</div>
 				}
+				<footer class="border-t border-border px-4 py-4 text-sm text-muted-foreground">Postren</footer>
 			</div>
 		}
 	}

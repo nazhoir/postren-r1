@@ -169,6 +169,15 @@
 }
 .prototype-menu { margin-right: 0.5rem; }
 .prototype-theme { margin-left: auto; }
+.prototype-archive-banner {
+  border-bottom: 1px solid var(--border);
+  background: var(--muted);
+  color: var(--foreground);
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.prototype-archive-banner p { margin: 0; }
 .prototype-main { min-width: 0; flex: 1; padding: 1rem; }
 .prototype-footer { margin-top: 2rem; border-top: 1px solid var(--border); padding-top: 1rem; }
 .prototype-sheet { position: fixed; inset: 0; z-index: 50; background: var(--background); padding: 1rem; }
@@ -177,6 +186,7 @@
 @media (min-width: 48rem) {
   .prototype-sidebar { display: block; }
   .prototype-menu { display: none; }
+  .prototype-archive-banner { padding: 0.75rem 1.5rem; }
   .prototype-main { padding: 1.5rem; }
 }
 

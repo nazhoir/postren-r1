@@ -324,7 +324,7 @@ func Bubble(props ...Props) templ.Component {
 // ContentClass is BubbleContent's class, for content rendered through an
 // element of its own (the render prop with a button).
 func ContentClass(p ContentProps) string {
-	return utils.CN("rounded-none border border-transparent px-4 py-3 text-sm leading-relaxed [button,a]:outline-none [button,a]:focus-visible:border-ring [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-ring/30 group-data-[align=end]/bubble:self-end w-fit max-w-full min-w-0 overflow-hidden wrap-break-word [button]:text-left [button,a]:transition-colors", p.Class)
+	return utils.CN("rounded-none border border-transparent px-4 py-3 text-sm leading-relaxed [button,a]:outline-none [button,a]:focus-visible:border-ring [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-ring group-data-[align=end]/bubble:self-end w-fit max-w-full min-w-0 overflow-hidden wrap-break-word [button]:text-left [button,a]:transition-colors", p.Class)
 }
 
 // Content renders useRender's state as data-slot.
