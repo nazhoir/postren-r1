@@ -117,3 +117,32 @@ func (r *WebhookRepository) Rotate(ctx context.Context, id string, version int, 
 		return err
 	})
 }
+
+const webhookNonceKeyPrefix = "webhook-nonce:"
+
+// ClaimNonce records a used webhook nonce in the existing idempotency_key table.
+// The namespaced key and method keep it separate from API idempotency keys;
+// RowsAffected() == 0 means another request already claimed it.
+func (r *WebhookRepository) ClaimNonce(ctx context.Context, subscriptionID, nonce string, expiresAt time.Time) (bool, error) {
+	foundationID, err := domain.TenantFromContext(ctx)
+	if err != nil {
+		return false, err
+	}
+	var claimed bool
+	err = r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO idempotency_key (id, foundation_id, key, method, path, request_hash, status_code, response_body, created_at, expires_at)
+			VALUES ($1, $2, $3, 'WEBHOOK', $4, '', 0, '{}'::jsonb, now(), $5)
+			ON CONFLICT (foundation_id, key, method, path) DO NOTHING`,
+			idV7(), foundationID, webhookNonceKeyPrefix+nonce, subscriptionID, expiresAt)
+		if err != nil {
+			return err
+		}
+		claimed = tag.RowsAffected() > 0
+		return nil
+	})
+	return claimed, err
+}

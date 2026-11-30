@@ -5,6 +5,9 @@ import "time"
 // Grace period for the previous signing key after rotation (PL-049).
 const WebhookRotationGrace = 5 * time.Minute
 
+// WebhookStatusActive is the only subscription status eligible for delivery.
+const WebhookStatusActive = "active"
+
 // WebhookSubscription mirrors the webhook_subscription table.
 type WebhookSubscription struct {
 	ID           string    `db:"id" json:"id"`

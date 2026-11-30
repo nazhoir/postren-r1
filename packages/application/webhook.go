@@ -1,8 +1,16 @@
 package application
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -13,7 +21,17 @@ import (
 	"postren/packages/infrastructure/security"
 )
 
-var ErrWebhookNotConfigured = errors.New("webhook destination or master secret not configured")
+var (
+	ErrWebhookNotConfigured        = errors.New("webhook destination or master secret not configured")
+	ErrWebhookNonceReplayed        = errors.New("webhook nonce already used")
+	ErrWebhookEventNotAllowed      = errors.New("webhook event not allowed for subscription")
+	ErrWebhookSubscriptionInactive = errors.New("webhook subscription is not active")
+)
+
+// Nonces outlive the 5-minute rotation grace plus clock skew tolerance.
+const webhookNonceTTL = 10 * time.Minute
+
+const webhookDeliveryTimeout = 10 * time.Second
 
 var allowedEvents = map[string]bool{
 	"student.created":     true,
@@ -22,13 +40,14 @@ var allowedEvents = map[string]bool{
 	"attendance.recorded": true,
 }
 
-// WebhookStore persists tenant-scoped subscriptions and key versions.
+// WebhookStore persists tenant-scoped subscriptions, key versions and used nonces.
 type WebhookStore interface {
 	Register(ctx context.Context, subscription *domain.WebhookSubscription) error
 	FindByID(ctx context.Context, id string) (*domain.WebhookSubscription, error)
 	List(ctx context.Context) ([]domain.WebhookSubscription, error)
 	Delete(ctx context.Context, id string) error
 	Rotate(ctx context.Context, id string, version int, at time.Time) error
+	ClaimNonce(ctx context.Context, subscriptionID, nonce string, expiresAt time.Time) (bool, error)
 }
 
 type WebhookService struct {
@@ -37,13 +56,37 @@ type WebhookService struct {
 	signer      *security.TenantWebhookSigner
 	destination string
 	now         Clock
+	dnsLookup   func(context.Context, string, string) ([]netip.Addr, error)
+	httpClient  *http.Client
 }
 
-func NewWebhookService(store WebhookStore, audit *AuditService, signer *security.TenantWebhookSigner, destination string, now Clock) *WebhookService {
+// WebhookOption customizes test seams; production uses the real DNS resolver
+// and security.NewSafeHTTPClient.
+type WebhookOption func(*WebhookService)
+
+func WithWebhookDNSLookup(lookup func(context.Context, string, string) ([]netip.Addr, error)) WebhookOption {
+	return func(s *WebhookService) { s.dnsLookup = lookup }
+}
+
+func WithWebhookHTTPClient(client *http.Client) WebhookOption {
+	return func(s *WebhookService) { s.httpClient = client }
+}
+
+func NewWebhookService(store WebhookStore, audit *AuditService, signer *security.TenantWebhookSigner, destination string, now Clock, opts ...WebhookOption) *WebhookService {
 	if now == nil {
 		now = time.Now
 	}
-	return &WebhookService{store: store, audit: audit, signer: signer, destination: destination, now: now}
+	s := &WebhookService{store: store, audit: audit, signer: signer, destination: destination, now: now}
+	for _, opt := range opts {
+		opt(s)
+	}
+	if s.dnsLookup == nil {
+		s.dnsLookup = net.DefaultResolver.LookupNetIP
+	}
+	if s.httpClient == nil {
+		s.httpClient = security.NewSafeHTTPClient(webhookDeliveryTimeout)
+	}
+	return s
 }
 
 // AllowedVersions keeps the previous key valid for the rotation grace period.
@@ -54,7 +97,8 @@ func AllowedVersions(subscription *domain.WebhookSubscription, now time.Time) []
 	return []int{subscription.KeyVersion}
 }
 
-// Verify checks a signed payload against the subscription's allowed versions.
+// Verify checks a signed payload against the subscription's allowed versions,
+// then claims the nonce so the same signature cannot be replayed.
 func (s *WebhookService) Verify(ctx context.Context, id string, body []byte, timestamp int64, nonce, signature string, now time.Time, tolerance time.Duration) error {
 	if s.signer == nil {
 		return ErrWebhookNotConfigured
@@ -63,7 +107,17 @@ func (s *WebhookService) Verify(ctx context.Context, id string, body []byte, tim
 	if err != nil {
 		return err
 	}
-	return s.signer.Verify(subscription.FoundationID, AllowedVersions(subscription, now), body, timestamp, nonce, signature, now, tolerance)
+	if err := s.signer.Verify(subscription.FoundationID, AllowedVersions(subscription, now), body, timestamp, nonce, signature, now, tolerance); err != nil {
+		return err
+	}
+	claimed, err := s.store.ClaimNonce(ctx, id, nonce, now.Add(webhookNonceTTL))
+	if err != nil {
+		return err
+	}
+	if !claimed {
+		return ErrWebhookNonceReplayed
+	}
+	return nil
 }
 
 // List returns all webhook subscriptions in the active foundation without raw secrets.
@@ -93,7 +147,8 @@ func (s *WebhookService) Register(ctx context.Context, actorID, destination stri
 	} else if s.destination != "" && target != s.destination {
 		return nil, errors.New("webhook destination does not match configuration")
 	}
-	if err := security.ValidateWebhookURL(target); err != nil {
+	// Resolve at registration too: literal-only checks are vulnerable to DNS rebinding.
+	if err := security.ValidateWebhookURLWithLookup(ctx, target, s.dnsLookup); err != nil {
 		return nil, err
 	}
 	cleaned, err := normalizeEvents(events)
@@ -189,6 +244,60 @@ func (s *WebhookService) Rotate(ctx context.Context, actorID, id string) (*domai
 		Subscription: *subscription,
 		Secret:       s.signer.Secret(foundationID, version),
 	}, nil
+}
+
+// Deliver sends a signed event to the subscription using the SSRF-safe HTTP
+// client. It is the single outbound path used by the outbox worker.
+func (s *WebhookService) Deliver(ctx context.Context, id, eventType string, payload []byte) error {
+	if s.signer == nil {
+		return ErrWebhookNotConfigured
+	}
+	subscription, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if subscription.Status != domain.WebhookStatusActive {
+		return fmt.Errorf("%w: subscription %s is %s", ErrWebhookSubscriptionInactive, id, subscription.Status)
+	}
+	if !webhookAllowsEvent(subscription.Events, eventType) {
+		return fmt.Errorf("%w: %s", ErrWebhookEventNotAllowed, eventType)
+	}
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Errorf("generate webhook nonce: %w", err)
+	}
+	nonce := hex.EncodeToString(buf)
+	ts := s.now().Unix()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, subscription.URL, bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("build webhook request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Webhook-Signature", "sha256="+s.signer.Sign(subscription.FoundationID, subscription.KeyVersion, payload, ts, nonce))
+	req.Header.Set("X-Webhook-Timestamp", strconv.FormatInt(ts, 10))
+	req.Header.Set("X-Webhook-Nonce", nonce)
+	req.Header.Set("X-Webhook-Key-Version", strconv.Itoa(subscription.KeyVersion))
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("deliver webhook: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("webhook delivery returned status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func webhookAllowsEvent(events, eventType string) bool {
+	for _, event := range strings.Split(events, ",") {
+		if strings.TrimSpace(event) == eventType {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeEvents(events []string) ([]string, error) {

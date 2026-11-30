@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -109,7 +110,8 @@ type fakeAuditStore struct{}
 func (fakeAuditStore) Append(context.Context, *domain.AuditEntry) error { return nil }
 
 type fakeWebhookStore struct {
-	byID map[string]*domain.WebhookSubscription
+	byID   map[string]*domain.WebhookSubscription
+	nonces map[string]bool
 }
 
 func (s *fakeWebhookStore) Register(_ context.Context, sub *domain.WebhookSubscription) error {
@@ -148,6 +150,20 @@ func (s *fakeWebhookStore) Rotate(_ context.Context, id string, version int, at 
 	sub.KeyVersion = version
 	sub.RotatedAt = at
 	return nil
+}
+func (s *fakeWebhookStore) ClaimNonce(_ context.Context, id, nonce string, _ time.Time) (bool, error) {
+	if _, ok := s.byID[id]; !ok {
+		return false, domain.ErrNotFound
+	}
+	key := id + ":" + nonce
+	if s.nonces == nil {
+		s.nonces = map[string]bool{}
+	}
+	if s.nonces[key] {
+		return false, nil
+	}
+	s.nonces[key] = true
+	return true, nil
 }
 
 type fakePPDBStore struct {
@@ -237,14 +253,20 @@ func tokenTestApp() (*fiber.App, *tokenStoreFake) {
 	userSvc := application.NewUserService(&fakeUserRepo{}, fakeProtector{}, time.Now)
 	consentSvc := application.NewConsentService(fakeConsentRepo{}, auditSvc, time.Now)
 
+	publicLookup := func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
+	}
 	deps := &Deps{
 		Organizations: application.NewOrganizationService(tokenFoundationRepo{}),
 		Users:         userSvc,
 		Auth:          application.NewAuthService(accounts, sessions, tokenNotifier{}, time.Now),
 		Tokens:        application.NewTokenService(store, time.Now),
 		Sessions:      sessions,
-		Webhooks:      application.NewWebhookService(&fakeWebhookStore{byID: map[string]*domain.WebhookSubscription{}}, auditSvc, signer, "", time.Now),
-		PPDB:          application.NewPPDBService(&fakePPDBStore{byID: map[string]*domain.PPDBApplication{}}, userSvc, consentSvc, fakeCaptcha{}, auditSvc, time.Now),
+		Webhooks: application.NewWebhookService(
+			&fakeWebhookStore{byID: map[string]*domain.WebhookSubscription{}}, auditSvc, signer, "", time.Now,
+			application.WithWebhookDNSLookup(publicLookup),
+		),
+		PPDB: application.NewPPDBService(&fakePPDBStore{byID: map[string]*domain.PPDBApplication{}}, userSvc, consentSvc, fakeCaptcha{}, auditSvc, time.Now),
 	}
 	app := fiber.New()
 	app.Use(observability.Middleware())
