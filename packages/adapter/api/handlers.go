@@ -81,6 +81,7 @@ type Deps struct {
 	KPI            *application.KPIService
 	Webhooks       *application.WebhookService
 	MFA            *application.MFAService
+	Permissions    *application.PermissionService
 	Roles          RoleLookup
 	Impersonations ImpersonationCreator
 	Files          FileStore
@@ -179,6 +180,9 @@ func requireIdempotencyKey(c fiber.Ctx) error {
 // bearerActor resolves the acting user from an opaque Bearer token. The API
 // never accepts a cookie or a client-supplied actor id.
 func bearerActor(ctx context.Context, c fiber.Ctx, deps *Deps) (string, error) {
+	if deps == nil || deps.Tokens == nil {
+		return "", errors.New("token service not configured")
+	}
 	authHeader := c.Get(fiber.HeaderAuthorization)
 	if !strings.HasPrefix(authHeader, "Bearer ") {
 		return "", errors.New("missing bearer token")
@@ -192,6 +196,27 @@ func bearerActor(ctx context.Context, c fiber.Ctx, deps *Deps) (string, error) {
 		return "", errors.New("invalid bearer token")
 	}
 	return token.UserID, nil
+}
+
+func requirePermission(ctx context.Context, c fiber.Ctx, deps *Deps, actorID, action string, scope domain.Scope, targetScopeID string) bool {
+	if deps == nil || deps.Permissions == nil {
+		return true
+	}
+	foundationID, err := domain.TenantFromContext(ctx)
+	if err != nil {
+		_ = observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "tenant missing")
+		return false
+	}
+	allowed, err := deps.Permissions.EvaluateUserPermission(ctx, foundationID, actorID, action, scope, targetScopeID)
+	if err != nil {
+		_ = observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "permission check failed")
+		return false
+	}
+	if !allowed {
+		_ = observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "insufficient permissions")
+		return false
+	}
+	return true
 }
 
 func tenantContext(c fiber.Ctx, deps *Deps) (context.Context, error) {
@@ -332,6 +357,13 @@ func listStudents(c fiber.Ctx, deps *Deps) error {
 	ctx, err := tenantContext(c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+	}
+	actorID, err := bearerActor(ctx, c, deps)
+	if err != nil {
+		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	}
+	if !requirePermission(ctx, c, deps, actorID, "student:read", domain.ScopeFoundation, "") {
+		return nil
 	}
 	page, pageSize, err := parsePagination(c)
 	if err != nil {
@@ -495,6 +527,9 @@ func decidePpdbApplication(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	if !requirePermission(ctx, c, deps, actorID, "ppdb:decide", domain.ScopeInstitution, "") {
+		return nil
+	}
 	var req decisionRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid decision")
@@ -531,6 +566,13 @@ func listInvoices(c fiber.Ctx, deps *Deps) error {
 	ctx, err := tenantContext(c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+	}
+	actorID, err := bearerActor(ctx, c, deps)
+	if err != nil {
+		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	}
+	if !requirePermission(ctx, c, deps, actorID, "invoice:read", domain.ScopeInstitution, "") {
+		return nil
 	}
 	page, pageSize, err := parsePagination(c)
 	if err != nil {
@@ -618,6 +660,9 @@ func recordPayment(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	if !requirePermission(ctx, c, deps, actorID, "payment:record", domain.ScopeInstitution, "") {
+		return nil
+	}
 	var req paymentRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid payment request")
@@ -661,6 +706,9 @@ func refundPayment(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	if !requirePermission(ctx, c, deps, actorID, "payment:refund", domain.ScopeInstitution, "") {
+		return nil
+	}
 	var req refundRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid refund request")
@@ -702,6 +750,13 @@ func listAttendance(c fiber.Ctx, deps *Deps) error {
 	ctx, err := tenantContext(c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+	}
+	actorID, err := bearerActor(ctx, c, deps)
+	if err != nil {
+		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	}
+	if !requirePermission(ctx, c, deps, actorID, "attendance:read", domain.ScopeClassroom, "") {
+		return nil
 	}
 	page, pageSize, err := parsePagination(c)
 	if err != nil {
@@ -789,6 +844,9 @@ func recordAttendance(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	if !requirePermission(ctx, c, deps, actorID, "attendance:record", domain.ScopeClassroom, "") {
+		return nil
+	}
 	var req attendanceRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid attendance request")
@@ -824,6 +882,13 @@ func getKpiReport(c fiber.Ctx, deps *Deps) error {
 	ctx, err := tenantContext(c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
+	}
+	actorID, err := bearerActor(ctx, c, deps)
+	if err != nil {
+		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	}
+	if !requirePermission(ctx, c, deps, actorID, "kpi:read", domain.ScopeFoundation, "") {
+		return nil
 	}
 	kpi, err := deps.KPI.Get(ctx)
 	if err != nil {
@@ -867,8 +932,12 @@ func listWebhooks(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	if _, err := bearerActor(ctx, c, deps); err != nil {
+	actorID, err := bearerActor(ctx, c, deps)
+	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	}
+	if !requirePermission(ctx, c, deps, actorID, "webhook:manage", domain.ScopeFoundation, "") {
+		return nil
 	}
 	page, pageSize, err := parsePagination(c)
 	if err != nil {
@@ -917,6 +986,9 @@ func createWebhook(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	if !requirePermission(ctx, c, deps, actorID, "webhook:manage", domain.ScopeFoundation, "") {
+		return nil
+	}
 	var req webhookCreateRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid webhook request")
@@ -957,6 +1029,9 @@ func deleteWebhook(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	if !requirePermission(ctx, c, deps, actorID, "webhook:manage", domain.ScopeFoundation, "") {
+		return nil
+	}
 	sub, err := deps.Webhooks.Delete(ctx, actorID, c.Params("id"))
 	if errors.Is(err, domain.ErrNotFound) {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "subscription not found")
@@ -979,6 +1054,9 @@ func rotateWebhook(c fiber.Ctx, deps *Deps) error {
 	actorID, err := bearerActor(ctx, c, deps)
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	}
+	if !requirePermission(ctx, c, deps, actorID, "webhook:manage", domain.ScopeFoundation, "") {
+		return nil
 	}
 	created, err := deps.Webhooks.Rotate(ctx, actorID, c.Params("id"))
 	if errors.Is(err, domain.ErrNotFound) {
