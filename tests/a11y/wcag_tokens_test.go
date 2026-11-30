@@ -3,6 +3,7 @@ package a11y
 import (
 	"bytes"
 	"context"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -11,7 +12,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/a-h/templ"
 	"postren/apps/web/pages"
+	"postren/packages/ui/components/alertdialog"
+	"postren/packages/ui/components/dialog"
+	"postren/packages/ui/components/sheet"
 )
 
 type oklchColor struct {
@@ -351,6 +356,266 @@ func TestLiveUIComponentAccessibilityAndAssets(t *testing.T) {
 		if mainIdx := strings.Index(html, `<main`); mainIdx >= 0 {
 			if strings.Contains(html[mainIdx:], `href="/"`) {
 				t.Errorf("dashboard main/breadcrumb must not contain href=\"/\"")
+			}
+		}
+	})
+}
+
+func TestUIComponentFocusAndModalInvariants(t *testing.T) {
+	uiRoot := filepath.Join("..", "..", "packages", "ui", "components")
+	forbiddenRings := []string{"ring-ring/50", "ring-ring/30", "outline-ring/50", "outline-ring/30", "ring-sidebar-ring/"}
+	err := filepath.WalkDir(uiRoot, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() || filepath.Ext(path) != ".templ" {
+			return nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		src := string(raw)
+		for _, tok := range forbiddenRings {
+			if strings.Contains(src, tok) {
+				t.Errorf("%s contains forbidden low-opacity focus ring token %q", path, tok)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk ui components: %v", err)
+	}
+
+	navMenuBytes, err := os.ReadFile(filepath.Join(uiRoot, "navigationmenu", "navigationmenu.templ"))
+	if err != nil {
+		t.Fatalf("read navigationmenu.templ: %v", err)
+	}
+	navMenuSrc := string(navMenuBytes)
+	if strings.Contains(navMenuSrc, "focus:ring-0") || strings.Contains(navMenuSrc, "focus:outline-none") {
+		t.Errorf("navigationmenu.templ must not strip focus indicator with focus:ring-0 / focus:outline-none")
+	}
+
+	menubarBytes, err := os.ReadFile(filepath.Join(uiRoot, "menubar", "menubar.templ"))
+	if err != nil {
+		t.Fatalf("read menubar.templ: %v", err)
+	}
+	if !strings.Contains(string(menubarBytes), "focus-visible:ring-2 focus-visible:ring-ring") {
+		t.Errorf("menubar.templ Trigger must include focus-visible:ring-2 focus-visible:ring-ring")
+	}
+
+	cssBytes, err := os.ReadFile(filepath.Join("..", "..", "packages", "ui", "styles", "globals.css"))
+	if err != nil {
+		t.Fatalf("read globals.css: %v", err)
+	}
+	css := string(cssBytes)
+	for _, want := range []string{"cursor: pointer", "cursor: not-allowed", "prefers-reduced-motion: reduce"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("globals.css missing %q", want)
+		}
+	}
+
+	modalCases := []struct {
+		name         string
+		render       func(*bytes.Buffer) error
+		expectSize11 bool
+	}{
+		{
+			name: "sheet",
+			render: func(buf *bytes.Buffer) error {
+				comp := sheet.Sheet(sheet.Props{ID: "test-sheet"})
+				ctx := templ.WithChildren(context.Background(), sheet.Content())
+				return comp.Render(ctx, buf)
+			},
+			expectSize11: true,
+		},
+		{
+			name: "dialog",
+			render: func(buf *bytes.Buffer) error {
+				comp := dialog.Dialog(dialog.Props{ID: "test-dialog"})
+				ctx := templ.WithChildren(context.Background(), dialog.Content())
+				return comp.Render(ctx, buf)
+			},
+			expectSize11: true,
+		},
+		{
+			name: "alertdialog",
+			render: func(buf *bytes.Buffer) error {
+				comp := alertdialog.AlertDialog(alertdialog.Props{ID: "test-alertdialog"})
+				ctx := templ.WithChildren(context.Background(), alertdialog.Content())
+				return comp.Render(ctx, buf)
+			},
+		},
+	}
+	for _, tc := range modalCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := tc.render(&buf); err != nil {
+				t.Fatalf("render %s: %v", tc.name, err)
+			}
+			html := buf.String()
+			if !strings.Contains(html, `aria-modal="true"`) {
+				t.Errorf("%s must render aria-modal=\"true\", got: %s", tc.name, html)
+			}
+			if tc.expectSize11 && !strings.Contains(html, "size-11") {
+				t.Errorf("%s close button must use size-11 (>=44px)", tc.name)
+			}
+		})
+	}
+}
+
+func assertFooterOutsideMain(t *testing.T, name, html string) {
+	t.Helper()
+	mainOpen := strings.Index(html, "<main")
+	mainClose := strings.Index(html, "</main>")
+	footerOpen := strings.Index(html, "<footer")
+	footerClose := strings.Index(html, "</footer>")
+	if mainOpen < 0 || mainClose <= mainOpen {
+		t.Fatalf("%s: missing or malformed <main> element", name)
+	}
+	if footerOpen < 0 || footerClose <= footerOpen {
+		t.Fatalf("%s: missing or malformed <footer> element", name)
+	}
+	if footerOpen <= mainClose {
+		t.Errorf("%s: <footer> (idx %d) must be placed outside </main> (idx %d)", name, footerOpen, mainClose)
+	}
+}
+
+func TestLivePagesFooterOutsideMainAndNoInlineHandlers(t *testing.T) {
+	pageCases := []struct {
+		name string
+		comp templ.Component
+	}{
+		{"Login", pages.Login()},
+		{"MFAVerify", pages.MFAVerify(pages.MFAVerifyData{Method: "totp"})},
+		{"ChangePassword", pages.ChangePassword("NIY-001", nil)},
+		{"Claim", pages.Claim(pages.ClaimData{})},
+		{"SecuritySettings", pages.SecuritySettings("", "", "")},
+		{"Dashboard", pages.Dashboard(pages.DashboardData{})},
+		{"Siswa", pages.Siswa(pages.SiswaData{})},
+		{"Institutions", pages.Institutions(pages.InstitutionsData{})},
+		{"Staff", pages.Staff(pages.StaffData{})},
+		{"Privacy", pages.Privacy(pages.PrivacyData{})},
+		{"Attendance", pages.Attendance(pages.AttendanceData{})},
+	}
+
+	for _, tc := range pageCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := tc.comp.Render(context.Background(), &buf); err != nil {
+				t.Fatalf("render %s: %v", tc.name, err)
+			}
+			assertFooterOutsideMain(t, tc.name, buf.String())
+		})
+	}
+
+	for _, dir := range []string{
+		filepath.Join("..", "..", "apps", "web", "pages"),
+		filepath.Join("..", "..", "apps", "web", "components"),
+	} {
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() || filepath.Ext(path) != ".templ" {
+				return nil
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			src := string(raw)
+			if strings.Contains(src, "onclick=") || strings.Contains(src, "onchange=") {
+				t.Errorf("%s must not contain inline onclick= or onchange= event handlers", path)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", dir, err)
+		}
+	}
+}
+
+func TestAuthFeedbackSemanticsAndIcons(t *testing.T) {
+	t.Run("SecuritySettings error uses role=alert and icon", func(t *testing.T) {
+		var buf bytes.Buffer
+		if err := pages.SecuritySettings("", "", "Kode tidak valid. Coba lagi.").Render(context.Background(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		html := buf.String()
+		if !strings.Contains(html, `role="alert"`) || !strings.Contains(html, `data-testid="security-message"`) || !strings.Contains(html, "<svg") {
+			t.Errorf("expected alert role, security-message testid, and Lucide SVG icon, got: %s", html)
+		}
+	})
+
+	t.Run("SecuritySettings success uses role=status without text-destructive", func(t *testing.T) {
+		var buf bytes.Buffer
+		if err := pages.SecuritySettings("", "", "", "MFA berhasil diaktifkan.").Render(context.Background(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		html := buf.String()
+		if !strings.Contains(html, `role="status"`) || !strings.Contains(html, `data-testid="security-message"`) || !strings.Contains(html, "<svg") {
+			t.Errorf("expected status role, security-message testid, and Lucide SVG icon, got: %s", html)
+		}
+		if strings.Contains(html, `data-testid="security-message"`) && strings.Contains(html, `role="alert"`) {
+			t.Errorf("SecuritySettings success must not render role=\"alert\"")
+		}
+	})
+
+	t.Run("MFAVerify resend success uses role=status and icon", func(t *testing.T) {
+		var buf bytes.Buffer
+		if err := pages.MFAVerify(pages.MFAVerifyData{Method: "email_otp", StatusMessage: "Kode baru telah dikirim."}).Render(context.Background(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		html := buf.String()
+		if !strings.Contains(html, `id="mfa-status"`) || !strings.Contains(html, `role="status"`) || !strings.Contains(html, "<svg") {
+			t.Errorf("expected mfa-status role=status and Lucide SVG icon")
+		}
+		if strings.Contains(html, `id="mfa-error"`) {
+			t.Errorf("MFAVerify resend success must not render id=\"mfa-error\"")
+		}
+	})
+
+	t.Run("MFAVerify error uses role=alert and icon", func(t *testing.T) {
+		var buf bytes.Buffer
+		if err := pages.MFAVerify(pages.MFAVerifyData{Method: "totp", Message: "Kode tidak valid."}).Render(context.Background(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		html := buf.String()
+		if !strings.Contains(html, `id="mfa-error"`) || !strings.Contains(html, `role="alert"`) || !strings.Contains(html, "<svg") {
+			t.Errorf("expected mfa-error role=alert and Lucide SVG icon")
+		}
+	})
+
+	t.Run("LoginFeedback error uses role=alert, icon, and /login link", func(t *testing.T) {
+		var buf bytes.Buffer
+		if err := pages.LoginFeedback("Masuk gagal.").Render(context.Background(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		html := buf.String()
+		if !strings.Contains(html, `role="alert"`) || !strings.Contains(html, "<svg") || !strings.Contains(html, `href="/login"`) {
+			t.Errorf("expected alert role, Lucide icon, and /login link, got: %s", html)
+		}
+		if strings.Contains(html, `href="/dashboard"`) {
+			t.Errorf("LoginFeedback error must not link to /dashboard")
+		}
+	})
+
+	t.Run("Staff and Privacy loading states render aria-busy status", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			comp templ.Component
+		}{
+			{"Staff", pages.Staff(pages.StaffData{Loading: true})},
+			{"Privacy", pages.Privacy(pages.PrivacyData{Loading: true})},
+		} {
+			var buf bytes.Buffer
+			if err := tc.comp.Render(context.Background(), &buf); err != nil {
+				t.Fatalf("render %s loading: %v", tc.name, err)
+			}
+			html := buf.String()
+			if !strings.Contains(html, `role="status"`) || !strings.Contains(html, `aria-busy="true"`) {
+				t.Errorf("%s loading state must render role=\"status\" and aria-busy=\"true\"", tc.name)
 			}
 		}
 	})
