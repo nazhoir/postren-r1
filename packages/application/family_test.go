@@ -81,7 +81,7 @@ func TestFamilyServiceTableDriven(t *testing.T) {
 
 			var err error
 			if !tc.listOnly {
-				err = svc.LinkGuardian(ctx, tc.guardian, tc.student, tc.relationship, true)
+				err = svc.LinkGuardian(ctx, tc.guardian, tc.student, tc.relationship, true, false, false)
 			}
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tc.wantErr)
