@@ -198,6 +198,42 @@ func (r *SessionRepository) Create(ctx context.Context, userID string) (string, 
 	return rawToken, err
 }
 
+// CreateImpersonated issues a session for a target user on behalf of an actor.
+// Both actor and reason are mandatory and are written to the append-only audit
+// log in the same transaction (TM-09).
+func (r *SessionRepository) CreateImpersonated(ctx context.Context, userID, actorID, reason string) (string, error) {
+	foundationID, err := domain.TenantFromContext(ctx)
+	if err != nil {
+		return "", err
+	}
+	if actorID == "" || reason == "" {
+		return "", errors.New("impersonation requires an actor and a reason")
+	}
+	rawToken, err := randomToken()
+	if err != nil {
+		return "", err
+	}
+	tokenHash := HashSessionToken(rawToken)
+	sessionID := idV7()
+	err = r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO session (id, expires_at, token, created_at, updated_at, user_id, foundation_id, impersonated_by)
+			VALUES ($1, $2, $3, now(), now(), $4, $5, $6)`,
+			sessionID, time.Now().Add(12*time.Hour), tokenHash, userID, foundationID, actorID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO audit_log (id, foundation_id, actor_id, action, entity, entity_id, reason, created_at)
+			VALUES ($1, $2, $3, 'session.impersonate', 'session', $4, $5, now())`,
+			idV7(), foundationID, actorID, sessionID, reason)
+		return err
+	})
+	return rawToken, err
+}
+
 func (r *SessionRepository) Get(ctx context.Context, rawToken string) (string, error) {
 	var userID string
 	tokenHash := HashSessionToken(rawToken)
