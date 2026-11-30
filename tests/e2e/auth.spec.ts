@@ -52,11 +52,5 @@ test('SCR-01: login memakai NIY', async ({ page }) => {
   }
   await expect(page.getByTestId('dashboard')).toBeVisible();
 
-  // Metrics can degrade to an alert when the summary query fails; that is a
-  // separate app issue, so this spec only asserts the dashboard rendered.
-  if ((await page.getByRole('alert').count()) === 0) {
-    await expect(page.getByTestId('dashboard-metric').first()).toBeVisible();
-  } else {
-    console.log('[SCR-01] alert ringkasan terlihat; metrik tidak diverifikasi');
-  }
+  await expect(page.getByTestId('dashboard-metric').first()).toBeVisible();
 });

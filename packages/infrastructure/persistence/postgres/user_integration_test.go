@@ -108,3 +108,65 @@ func TestPersonPlacementAndTenantIsolation(t *testing.T) {
 		t.Fatalf("active assignment = %+v err=%v", active, err)
 	}
 }
+
+func TestUserListToleratesNullBirthDate(t *testing.T) {
+	resetDB(t)
+	ctx := context.Background()
+	foundation, err := testSvc.CreateFoundation(ctx, "Yayasan NULL", "yayasan-null-birth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantCtx := domain.WithTenant(ctx, foundation.ID)
+
+	tx, err := testPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.foundation_id', $1, true)", foundation.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO "user" (id, foundation_id, niy, name, email, birth_date, updated_at)
+		VALUES ('user-null-birth', $1, '99999999', 'Tanpa Tanggal Lahir', 'null-birth@example.invalid', NULL, now())`, foundation.ID); err != nil {
+		t.Fatal(err)
+	}
+	wantDate := time.Date(2015, 3, 12, 0, 0, 0, 0, time.UTC)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO "user" (id, foundation_id, niy, name, email, birth_date, updated_at)
+		VALUES ('user-dated', $1, '20260021', 'Bertanggal Lahir', 'dated@example.invalid', $2, now())`, foundation.ID, wantDate); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := pgrepo.NewUserRepository(testPool).List(tenantCtx)
+	if err != nil {
+		t.Fatalf("List with NULL birth_date: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("List returned %d users, want 2: %+v", len(list), list)
+	}
+	byID := make(map[string]domain.UserView, len(list))
+	for _, view := range list {
+		byID[view.ID] = view
+	}
+	nullBirth, ok := byID["user-null-birth"]
+	if !ok {
+		t.Fatalf("user with NULL birth_date missing from List: %+v", list)
+	}
+	if !nullBirth.BirthDate.IsZero() {
+		t.Fatalf("NULL birth_date -> BirthDate %v, want zero time", nullBirth.BirthDate)
+	}
+	if nullBirth.BirthPlace != "" {
+		t.Fatalf("NULL birth_place -> BirthPlace %q, want empty", nullBirth.BirthPlace)
+	}
+	dated, ok := byID["user-dated"]
+	if !ok {
+		t.Fatalf("user with birth_date missing from List: %+v", list)
+	}
+	if !dated.BirthDate.Equal(wantDate) {
+		t.Fatalf("BirthDate = %v, want %v", dated.BirthDate, wantDate)
+	}
+}
