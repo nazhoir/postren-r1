@@ -35,6 +35,7 @@ type LoginAccount struct {
 	Account
 	NIY   string
 	Email string
+	Role  string
 }
 
 func (a *LoginAccount) IsLocked(now time.Time) bool {

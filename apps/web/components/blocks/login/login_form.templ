@@ -72,6 +72,22 @@ templ LoginForm(errs FieldErrors) {
 							@fieldError(errs, "password")
 						}
 						@field.Field() {
+							@field.Label(field.LabelProps{For: "mfa_code"}) {
+								Kode MFA (admin platform)
+							}
+							@input.Input(input.Props{
+								ID:          "mfa_code",
+								Name:        "mfa_code",
+								Placeholder: "6 digit dari aplikasi autentikasi",
+								Attributes: templ.Attributes{
+									"data-testid":  "login-mfa-code",
+									"autocomplete": "one-time-code",
+									"inputmode":    "numeric",
+									"maxlength":    "6",
+								},
+							})
+						}
+						@field.Field() {
 							@button.Button(button.Props{Type: button.TypeSubmit, Attributes: templ.Attributes{"data-testid": "login-submit"}}) {
 								Masuk
 							}

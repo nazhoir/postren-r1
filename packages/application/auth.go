@@ -23,6 +23,7 @@ var (
 	ErrAccountLocked          = errors.New("account locked")
 	ErrPasswordChangeRequired = errors.New("password change required")
 	ErrPasswordTooShort       = errors.New("password must be at least 12 characters")
+	ErrMFARequired            = errors.New("second factor required")
 )
 
 const (
@@ -55,12 +56,18 @@ type Notifier interface {
 // Clock lets tests drive lockout windows without sleeping.
 type Clock func() time.Time
 
-// AuthService enforces password and lockout rules for web login.
+// MFAEnforcer verifies a second factor for privileged accounts.
+type MFAEnforcer interface {
+	Verify(ctx context.Context, foundationID, accountID, code string) error
+}
+
+// AuthService enforces password, lockout and MFA rules for web login.
 type AuthService struct {
 	accounts AccountStore
 	sessions SessionStore
 	notifier Notifier
 	now      Clock
+	mfa      MFAEnforcer
 }
 
 func NewAuthService(accounts AccountStore, sessions SessionStore, notifier Notifier, now Clock) *AuthService {
@@ -73,9 +80,26 @@ func NewAuthService(accounts AccountStore, sessions SessionStore, notifier Notif
 	return &AuthService{accounts: accounts, sessions: sessions, notifier: notifier, now: now}
 }
 
-// Login returns a session token, or an error that never reveals which factor
-// failed. Five failures inside the window lock the account and trigger OTP.
+// WithMFA enables the second-factor gate for platform_admin accounts.
+func (s *AuthService) WithMFA(mfa MFAEnforcer) *AuthService {
+	s.mfa = mfa
+	return s
+}
+
+// Login returns a session token for callers that cannot supply a second factor.
+// A platform_admin with MFA enrolled is rejected with ErrMFARequired.
 func (s *AuthService) Login(ctx context.Context, niy, password string) (string, error) {
+	return s.login(ctx, niy, password, "", false)
+}
+
+// LoginWithMFA accepts a TOTP code and is the web login path.
+func (s *AuthService) LoginWithMFA(ctx context.Context, niy, password, code string) (string, error) {
+	return s.login(ctx, niy, password, code, true)
+}
+
+// login is the shared credential path. An incorrect TOTP is reported as a
+// generic credential failure so the endpoint stays a poor oracle.
+func (s *AuthService) login(ctx context.Context, niy, password, code string, withCode bool) (string, error) {
 	account, err := s.accounts.FindByNIY(ctx, niy)
 	if errors.Is(err, domain.ErrNotFound) {
 		return "", ErrInvalidCredentials
@@ -94,6 +118,15 @@ func (s *AuthService) Login(ctx context.Context, niy, password string) (string, 
 		}
 		return "", ErrInvalidCredentials
 	}
+	if s.mfa != nil && account.Role == domain.RolePlatformAdmin && account.TwoFAEnabled {
+		if !withCode || code == "" {
+			return "", ErrMFARequired
+		}
+		if err := s.mfa.Verify(ctx, account.FoundationID, account.ID, code); err != nil {
+			return "", ErrInvalidCredentials
+		}
+	}
+
 	if account.MustChangePassword {
 		// The password matched, so the caller is authenticated. Issue the
 		// session now so the forced-change page can be protected by it.

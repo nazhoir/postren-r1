@@ -38,17 +38,18 @@ func (r *AccountRepository) FindByNIY(ctx context.Context, niy string) (*domain.
 			return err
 		}
 		var firstFailure, locked, claimed sql.NullTime
+		var role sql.NullString
 		err := tx.QueryRow(ctx, `
 			SELECT a.id, a.account_id, a.provider_id, a.user_id, a.foundation_id,
-			       a.password, a.must_change_password, a.failed_attempts,
+			       a.password, a.must_change_password, a.two_fa_enabled, a.failed_attempts,
 			       a.first_failure_at, a.locked_until, a.claimed_at, a.status,
-			       u.niy, u.email
+			       u.niy, u.email, u.role
 			FROM account a JOIN "user" u ON u.id = a.user_id
 			WHERE u.niy = $1 AND a.deleted_at IS NULL AND u.deleted_at IS NULL
 			  AND a.provider_id = 'credential'`, niy).
 			Scan(&login.ID, &login.AccountID, &login.ProviderID, &login.UserID, &login.FoundationID,
-				&login.PasswordHash, &login.MustChangePassword, &login.FailedAttempts,
-				&firstFailure, &locked, &claimed, &login.Status, &login.NIY, &login.Email)
+				&login.PasswordHash, &login.MustChangePassword, &login.TwoFAEnabled, &login.FailedAttempts,
+				&firstFailure, &locked, &claimed, &login.Status, &login.NIY, &login.Email, &role)
 		if err != nil {
 			return err
 		}
@@ -60,6 +61,9 @@ func (r *AccountRepository) FindByNIY(ctx context.Context, niy string) (*domain.
 		}
 		if claimed.Valid {
 			login.ClaimedAt = &claimed.Time
+		}
+		if role.Valid {
+			login.Role = role.String
 		}
 		return nil
 	})
