@@ -45,6 +45,16 @@ func (s *tokenAccounts) FindByNIY(_ context.Context, niy string) (*domain.LoginA
 	copy := *acc
 	return &copy, nil
 }
+func (s *tokenAccounts) FindByUserID(_ context.Context, userID string) (*domain.LoginAccount, error) {
+	for _, acc := range s.byNIY {
+		if acc.UserID == userID {
+			copy := *acc
+			return &copy, nil
+		}
+	}
+	return nil, domain.ErrNotFound
+}
+
 func (s *tokenAccounts) Save(_ context.Context, acc *domain.LoginAccount) error {
 	s.byNIY[acc.NIY] = acc
 	return nil

@@ -1,0 +1,30 @@
+package pages
+
+import "postren/apps/web/layouts"
+
+templ SecuritySettings(secret, uri, message string) {
+	@layouts.Base("Pengaturan Keamanan - Postren") {
+		<main id="main" class="mx-auto max-w-xl p-6">
+			<h1 class="text-xl font-medium">Pengaturan Keamanan</h1>
+			<p class="mt-2 text-sm">Aktifkan MFA TOTP pada akun Anda. Kode hanya ditampilkan sekali saat pendaftaran.</p>
+			if message != "" {
+				<p role="alert" class="mt-2 text-sm text-destructive" data-testid="security-message">{ message }</p>
+			}
+			if secret != "" {
+				<div class="mt-4 rounded-md border border-border p-4">
+					<p class="text-sm" data-testid="security-secret">{ secret }</p>
+					<p class="mt-1 break-all text-xs" data-testid="security-uri">{ uri }</p>
+				</div>
+				<form method="post" action="/settings/security/confirm" class="mt-4 flex flex-col gap-2">
+					<label for="code" class="text-sm">Kode dari aplikasi autentikasi</label>
+					<input id="code" name="code" required inputmode="numeric" maxlength="6" class="rounded-md border border-input p-2" data-testid="security-code"/>
+					<button type="submit" class="rounded-md bg-primary p-2 text-primary-foreground" data-testid="security-confirm">Aktifkan MFA</button>
+				</form>
+			} else {
+				<form method="post" action="/settings/security/enroll" class="mt-4">
+					<button type="submit" class="rounded-md bg-primary p-2 text-primary-foreground" data-testid="security-enroll">Mulai pendaftaran MFA</button>
+				</form>
+			}
+		</main>
+	}
+}

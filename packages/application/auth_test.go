@@ -23,6 +23,16 @@ func (m *memoryAccounts) FindByNIY(_ context.Context, niy string) (*domain.Login
 	return &copy, nil
 }
 
+func (m *memoryAccounts) FindByUserID(_ context.Context, userID string) (*domain.LoginAccount, error) {
+	for _, acc := range m.byNIY {
+		if acc.UserID == userID {
+			copy := *acc
+			return &copy, nil
+		}
+	}
+	return nil, domain.ErrNotFound
+}
+
 func (m *memoryAccounts) Save(_ context.Context, acc *domain.LoginAccount) error {
 	copy := *acc
 	m.byNIY[acc.NIY] = &copy
@@ -64,54 +74,85 @@ func newFixture(password string) (*AuthService, *memoryAccounts, *memorySessions
 	return svc, accounts, sessions, notifier, clock
 }
 
-type fakeMFA struct {
-	calls    int
-	wantCode string
+type fakeChallengeIssuer struct {
+	method string
+	token  string
+	calls  int
 }
 
-func (f *fakeMFA) Verify(_ context.Context, _, _, code string) error {
+func (f *fakeChallengeIssuer) Issue(_ context.Context, _, _, _, _, method string) (string, error) {
 	f.calls++
-	if code != f.wantCode {
-		return errors.New("invalid code")
-	}
-	return nil
+	f.method = method
+	return f.token, nil
 }
 
-func TestLoginEnforcesMFAForPlatformAdmin(t *testing.T) {
+func TestLoginChallengeDependsOnRoleAndMFAState(t *testing.T) {
 	hash, _ := HashPassword("secret")
 	accounts := &memoryAccounts{byNIY: map[string]*domain.LoginAccount{
-		"admin": {
-			Account: domain.Account{ID: "acc-admin", FoundationID: "foundation-1", PasswordHash: hash, TwoFAEnabled: true},
-			NIY:     "admin", Role: domain.RolePlatformAdmin,
+		"admin-totp": {
+			Account: domain.Account{ID: "acc-admin", UserID: "user-admin", FoundationID: "foundation-1", PasswordHash: hash, TwoFAEnabled: true},
+			NIY:     "admin-totp", Role: domain.RolePlatformAdmin, Email: "admin@pilot.example", EmailVerified: true,
+		},
+		"admin-email": {
+			Account: domain.Account{ID: "acc-new", UserID: "user-new", FoundationID: "foundation-1", PasswordHash: hash},
+			NIY:     "admin-email", Role: domain.RolePlatformAdmin, Email: "new@pilot.example", EmailVerified: true,
+		},
+		"staff-mfa": {
+			Account: domain.Account{ID: "acc-staff-mfa", UserID: "user-staff-mfa", FoundationID: "foundation-1", PasswordHash: hash, TwoFAEnabled: true},
+			NIY:     "staff-mfa", Role: domain.RoleStaff, Email: "staff@pilot.example", EmailVerified: true,
 		},
 		"staff": {
-			Account: domain.Account{ID: "acc-staff", PasswordHash: hash},
+			Account: domain.Account{ID: "acc-staff", UserID: "user-staff", FoundationID: "foundation-1", PasswordHash: hash},
 			NIY:     "staff", Role: domain.RoleStaff,
 		},
 	}}
 	sessions := &memorySessions{}
-	mfa := &fakeMFA{wantCode: "123456"}
-	svc := NewAuthService(accounts, sessions, &recordingNotifier{}, time.Now).WithMFA(mfa)
+	issuer := &fakeChallengeIssuer{token: "challenge-token"}
+	svc := NewAuthService(accounts, sessions, &recordingNotifier{}, time.Now).WithChallenges(issuer)
 	ctx := context.Background()
 
-	if _, err := svc.Login(ctx, "admin", "secret"); !errors.Is(err, ErrMFARequired) {
-		t.Fatalf("Login without second factor = %v, want ErrMFARequired", err)
+	cases := []struct{ niy, method string }{
+		{"admin-totp", "totp"},
+		{"admin-email", "email_otp"},
+		{"staff-mfa", "totp"},
 	}
-	if _, err := svc.LoginWithMFA(ctx, "admin", "secret", ""); !errors.Is(err, ErrMFARequired) {
-		t.Fatalf("empty MFA code = %v, want ErrMFARequired", err)
+	for _, tc := range cases {
+		out, err := svc.LoginWithChallenge(ctx, tc.niy, "secret")
+		if err != nil {
+			t.Fatalf("%s: %v", tc.niy, err)
+		}
+		if out.ChallengeToken == "" || out.SessionToken != "" || out.Method != tc.method {
+			t.Fatalf("%s outcome = %+v", tc.niy, out)
+		}
+		if _, err := svc.Login(ctx, tc.niy, "secret"); !errors.Is(err, ErrMFARequired) {
+			t.Fatalf("%s token endpoint bypassed MFA: %v", tc.niy, err)
+		}
 	}
-	if _, err := svc.LoginWithMFA(ctx, "admin", "secret", "000000"); !errors.Is(err, ErrInvalidCredentials) {
-		t.Fatalf("wrong MFA code = %v, want ErrInvalidCredentials", err)
+	if issuer.calls != 6 {
+		t.Fatalf("challenge issuer calls = %d, want 6", issuer.calls)
 	}
-	token, err := svc.LoginWithMFA(ctx, "admin", "secret", "123456")
-	if err != nil || token == "" {
-		t.Fatalf("valid MFA code: token=%q err=%v", token, err)
+
+	out, err := svc.LoginWithChallenge(ctx, "staff", "secret")
+	if err != nil || out.ChallengeToken != "" || out.SessionToken == "" {
+		t.Fatalf("staff without MFA: out=%+v err=%v", out, err)
 	}
-	if sessions.issued != 1 || mfa.calls != 2 {
-		t.Fatalf("issued=%d mfa calls=%d", sessions.issued, mfa.calls)
+	if sessions.issued != 1 {
+		t.Fatalf("sessions issued before MFA = %d", sessions.issued)
 	}
-	if _, err := svc.LoginWithMFA(ctx, "staff", "secret", ""); err != nil {
-		t.Fatalf("non-privileged login blocked by MFA: %v", err)
+}
+
+func TestAdminWithoutVerifiedEmailIsBlocked(t *testing.T) {
+	hash, _ := HashPassword("secret")
+	accounts := &memoryAccounts{byNIY: map[string]*domain.LoginAccount{
+		"admin": {
+			Account: domain.Account{ID: "acc", UserID: "user", FoundationID: "foundation-1", PasswordHash: hash},
+			NIY:     "admin", Role: domain.RolePlatformAdmin, Email: "unverified@pilot.example",
+		},
+	}}
+	svc := NewAuthService(accounts, &memorySessions{}, &recordingNotifier{}, time.Now).
+		WithChallenges(&fakeChallengeIssuer{token: "x"})
+	if _, err := svc.LoginWithChallenge(context.Background(), "admin", "secret"); !errors.Is(err, ErrChallengeEmailUnverified) {
+		t.Fatalf("unverified admin = %v, want ErrChallengeEmailUnverified", err)
 	}
 }
 
