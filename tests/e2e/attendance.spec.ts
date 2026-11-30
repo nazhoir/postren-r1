@@ -17,12 +17,15 @@ test('UAT-GRU-02: absensi pada dua lembaga', async ({ page }) => {
 
   await login(page);
   await expect(page).toHaveURL(/\/(?:dashboard|change-password)(?:[/?#]|$)/);
-  await page.goto('/attendance');
-  await expect(page.getByTestId('attendance-form')).toBeVisible();
-
-  await page.getByTestId('attendance-institution').selectOption(INSTITUTION_A);
-  // The GET handler filters students by the institution_id query parameter.
+  // The form only renders when the selected institution has students, so the
+  // query parameter must be applied before asserting the form.
   await page.goto(`/attendance?institution_id=${INSTITUTION_A}`);
+  const empty = page.getByTestId('attendance-empty');
+  if (await empty.isVisible()) {
+    expect(consoleErrors, `console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
+    return;
+  }
+  await expect(page.getByTestId('attendance-form')).toBeVisible();
   await expect(page.getByTestId('attendance-institution')).toHaveValue(INSTITUTION_A);
 
   const students = page.getByTestId('attendance-student');

@@ -44,7 +44,7 @@ func (r *AuthChallengeRepository) Create(ctx context.Context, c *application.Aut
 
 func (r *AuthChallengeRepository) Find(ctx context.Context, foundationID, challengeHash string) (*application.AuthChallenge, error) {
 	var c application.AuthChallenge
-	var consumed sql.NullTime
+	var consumed, resend sql.NullTime
 	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		if err := SetTenant(ctx, tx); err != nil {
 			return err
@@ -52,7 +52,7 @@ func (r *AuthChallengeRepository) Find(ctx context.Context, foundationID, challe
 		return tx.QueryRow(ctx, `
 			SELECT id, foundation_id, user_id, niy, email, method, expires_at, resend_at, attempts, consumed_at
 			FROM auth_challenge WHERE challenge_hash = $1 AND foundation_id = $2`, challengeHash, foundationID).
-			Scan(&c.ID, &c.FoundationID, &c.UserID, &c.NIY, &c.Email, &c.Method, &c.ExpiresAt, &c.ResendAt, &c.Attempts, &consumed)
+			Scan(&c.ID, &c.FoundationID, &c.UserID, &c.NIY, &c.Email, &c.Method, &c.ExpiresAt, &resend, &c.Attempts, &consumed)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, application.ErrChallengeInvalid
@@ -63,6 +63,9 @@ func (r *AuthChallengeRepository) Find(ctx context.Context, foundationID, challe
 	if consumed.Valid {
 		t := consumed.Time
 		c.ConsumedAt = &t
+	}
+	if resend.Valid {
+		c.ResendAt = resend.Time
 	}
 	return &c, nil
 }
