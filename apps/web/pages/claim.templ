@@ -79,6 +79,9 @@ templ Claim(data ClaimData) {
 											Required:    true,
 											Attributes:  templ.Attributes{"data-testid": "claim-activation-code"},
 										})
+										if data.Errors.Has("code") {
+											<p role="alert" class="mt-1 text-sm text-destructive" data-testid="claim-code-error">{ data.Errors["code"] }</p>
+										}
 									}
 									@field.Field() {
 										@field.Label(field.LabelProps{For: "nik"}) {
@@ -91,6 +94,9 @@ templ Claim(data ClaimData) {
 											Required:    true,
 											Attributes:  templ.Attributes{"data-testid": "claim-nik"},
 										})
+										if data.Errors.Has("nik") {
+											<p role="alert" class="mt-1 text-sm text-destructive" data-testid="claim-nik-error">{ data.Errors["nik"] }</p>
+										}
 									}
 									@field.Field() {
 										@field.Label(field.LabelProps{For: "birth_date"}) {
@@ -103,6 +109,9 @@ templ Claim(data ClaimData) {
 											Required:    true,
 											Attributes:  templ.Attributes{"data-testid": "claim-birth-date"},
 										})
+										if data.Errors.Has("birth_date") {
+											<p role="alert" class="mt-1 text-sm text-destructive" data-testid="claim-birth-date-error">{ data.Errors["birth_date"] }</p>
+										}
 									}
 								}
 								if data.SiteKey != "" {
