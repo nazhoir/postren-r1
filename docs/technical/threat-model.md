@@ -1,9 +1,9 @@
 # Threat Model — Postren R1.2
 
 - **Tanggal**: 30 November 2026 (verifikasi ulang terhadap kode dan test)
-- **Versi**: 1.3
+- **Versi**: 1.4
 - **Task**: TASK-043 · Ref: SRS §10, SRS-NFR-005/006/008/016, R-07/R-08, ADR-005/011/012/015/019
-- **Status**: **IN REVIEW — v1.3**. Status ancaman diselaraskan dengan implementasi dan eksekusi test nyata pada 30 November 2026. Dua item masih terbuka: wiring HTTP adapter penyimpanan S3/MinIO dan kontrol MFA/impersonation Super Admin (`TM-09`).
+- **Status**: **IN REVIEW — v1.4**. Status ancaman diselaraskan dengan implementasi dan eksekusi test nyata pada 30 November 2026. Dua item masih terbuka: wiring HTTP adapter penyimpanan S3/MinIO dan enforcement MFA/impersonation pada login serta UI console (`TM-09`).
 
 ---
 
@@ -22,7 +22,7 @@ Setiap status dibedakan secara jujur:
 - **`PARTIAL`**: Implementasi sebagian/unit ada, namun wiring produksi atau hardening lanjutan masih terbuka.
 - **`OPEN (REMEDIATING)`**: Celah teridentifikasi; sedang diperbaiki pada rencana remediasi Tahap 2–3 sebelum produksi.
 
-Bukti eksekusi v1.3: `go test -count=1 ./packages/config/... ./packages/infrastructure/security/...` exit 0; `TestSessionRepositoryHashesTokenWithSHA256` PASS; `task check:contract` 18/18 exit 0; detail outbox/webhook di `docs/technical/OUTBOX-END-TO-END-EVIDENCE.md`; detail storage di `docs/technical/S3-STORAGE-EVIDENCE.md`.
+Bukti eksekusi v1.4: `go test -count=1 ./packages/config/... ./packages/infrastructure/security/...` exit 0; `TestSessionRepositoryHashesTokenWithSHA256` PASS; `task check:contract` 18/18 exit 0; detail outbox/webhook di `docs/technical/OUTBOX-END-TO-END-EVIDENCE.md`; detail storage di `docs/technical/S3-STORAGE-EVIDENCE.md`; detail kontrol platform di `docs/technical/PLATFORM-ADM-CONTROLS-EVIDENCE.md`.
 
 ---
 
@@ -84,7 +84,7 @@ Bukti eksekusi v1.3: `go test -count=1 ./packages/config/... ./packages/infrastr
 | **Information disclosure** | **TM-07: Cross-Tenant Blind Index Correlation** — blind index HMAC global tanpa `foundation_id` memungkinkan korelasi antar yayasan bila DB bocor | HMAC tenant-scoped `HMAC(key[v], foundation_id + ":" + field + ":" + normalized_value)` + `pii_key_version` | **`VERIFIED`** | `NewPIIProtectorWithVersion`, `BlindIndexForTenant` (`pii.go:89/110`); `pii_test.go` membuktikan dua tenant menghasilkan blind index berbeda |
 | Elevation of privilege | Pengguna mengakses data lintas lembaga di yayasan sama | `PermissionEvaluator`: deny-overrides + cakupan paling sempit + `position_permission` persisten (`000010+`) | `PARTIAL` | Evaluator unit `domain/permission.go` VERIFIED; persistensi ada, pengujian RBAC lintas lembaga pada UAT nyata belum |
 | **Elevation of privilege / Tampering** | **TM-08: Fail-Open Startup Secrets** — aplikasi menyala di produksi dengan secret kosong/placeholder | Validasi **fail-fast** di `packages/config`: proses gagal start bila secret wajib kosong/placeholder pada `production` | **`VERIFIED`** | `config.go:79-98`, `TestLoadProductionFailFastOnMissingOrPlaceholderSecrets` PASS. Lingkungan `staging` memakai profil `production` |
-| **Elevation of privilege / Repudiation** | **TM-09: Penyalahgunaan Akses Super Admin Platform (`BYPASSRLS`)** — akses lintas-yayasan tanpa batas atau tanpa jejak audit | Koneksi pool terpisah `PLATFORM_DATABASE_URL` memakai role `postren_platform_admin`, tidak disuntikkan ke handler tenant | **`PARTIAL`** | Pemisahan pool dan role terpasang (`main.go:250-265`, `docker/db/init/01-app-role.sh`). MFA, `session.impersonated_by`, dan audit impersonation belum diimplementasikan |
+| **Elevation of privilege / Repudiation** | **TM-09: Penyalahgunaan Akses Super Admin Platform (`BYPASSRLS`)** — akses lintas-yayasan tanpa batas atau tanpa jejak audit | Pool terpisah `PLATFORM_DATABASE_URL` memakai role `postren_platform_admin`; TOTP terenkripsi; `session.impersonated_by` + audit `session.impersonate` wajib actor dan alasan | **`PARTIAL`** | `MFAService`, `security.TOTP`, `MFARepository`, dan `SessionRepository.CreateImpersonated` diuji (`PLATFORM-ADM-CONTROLS-EVIDENCE.md`). Belum diwiring ke `AuthService.Login` atau UI console; MFA belum diwajibkan saat login |
 
 ---
 
@@ -107,6 +107,6 @@ Bukti eksekusi v1.3: `go test -count=1 ./packages/config/... ./packages/infrastr
 | TM-06 | HIGH | Plaintext `session.token` di DB | Hanya SHA-256 hash di `session.token` | `VERIFIED` |
 | TM-07 | HIGH | Cross-tenant blind index correlation | HMAC tenant-scoped + `pii_key_version` | `VERIFIED` |
 | TM-08 | HIGH | Fail-open startup secrets | Fail-fast config validation (`production`) | `VERIFIED` |
-| TM-09 | HIGH | Super Admin `BYPASSRLS` access abuse | Pool/role terpisah; MFA & audit impersonation masih tertunda | `PARTIAL` |
+| TM-09 | HIGH | Super Admin `BYPASSRLS` access abuse | Pool/role terpisah, TOTP terenkripsi, impersonation + audit wajib; enforcement login/UI masih tertunda | `PARTIAL` |
 
 Tujuh dari sembilan temuan CRITICAL/HIGH terverifikasi oleh test nyata per 30 November 2026. Dua yang belum: `TM-09` (`PARTIAL`) dan adapter storage S3/MinIO (`PARTIAL` — adapter terverifikasi, wiring HTTP tertunda). Tidak ada klaim `VERIFIED` untuk lingkungan staging/produksi; seluruh bukti berasal dari mesin pengembangan.
