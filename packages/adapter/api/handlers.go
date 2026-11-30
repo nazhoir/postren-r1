@@ -43,25 +43,45 @@ type PageMeta struct {
 	HasNext  bool `json:"has_next"`
 }
 
+// RoleLookup resolves a user's coarse role for privileged web routes.
+type RoleLookup interface {
+	FindRoleByID(ctx context.Context, userID string) (string, error)
+}
+
+// ImpersonationCreator issues a session on behalf of an actor.
+type ImpersonationCreator interface {
+	CreateImpersonated(ctx context.Context, userID, actorID, reason string) (string, error)
+}
+
+// FileStore stores tenant-scoped files in a private object bucket.
+type FileStore interface {
+	Put(ctx context.Context, foundationID, category, contentType string, data []byte) (string, error)
+	Get(ctx context.Context, foundationID, key string) ([]byte, string, error)
+}
+
 // Deps holds the services backing the real /api/v1 and /readyz operations.
 type Deps struct {
-	Readiness     ReadinessChecker
-	Idempotency   PersistentIdempotencyStore
-	Organizations *application.OrganizationService
-	Users         *application.UserService
-	Auth          *application.AuthService
-	Tokens        *application.TokenService
-	Sessions      application.SessionStore
-	Payments      *application.PaymentService
-	Invoices      *application.InvoiceService
-	Attendance    *application.AttendanceService
-	Academic      *application.AcademicService
-	Consent       *application.ConsentService
-	PPDB          *application.PPDBService
-	Claim         *application.ClaimService
-	Family        *application.FamilyService
-	KPI           *application.KPIService
-	Webhooks      *application.WebhookService
+	Readiness      ReadinessChecker
+	Idempotency    PersistentIdempotencyStore
+	Organizations  *application.OrganizationService
+	Users          *application.UserService
+	Auth           *application.AuthService
+	Tokens         *application.TokenService
+	Sessions       application.SessionStore
+	Payments       *application.PaymentService
+	Invoices       *application.InvoiceService
+	Attendance     *application.AttendanceService
+	Academic       *application.AcademicService
+	Consent        *application.ConsentService
+	PPDB           *application.PPDBService
+	Claim          *application.ClaimService
+	Family         *application.FamilyService
+	KPI            *application.KPIService
+	Webhooks       *application.WebhookService
+	MFA            *application.MFAService
+	Roles          RoleLookup
+	Impersonations ImpersonationCreator
+	Files          FileStore
 }
 
 // ReadyzHandler returns the /readyz readiness probe handler with a 2-second DB

@@ -122,7 +122,7 @@ func (s *AuthService) login(ctx context.Context, niy, password, code string, wit
 		if !withCode || code == "" {
 			return "", ErrMFARequired
 		}
-		if err := s.mfa.Verify(ctx, account.FoundationID, account.ID, code); err != nil {
+		if err := s.mfa.Verify(ctx, account.FoundationID, account.UserID, code); err != nil {
 			return "", ErrInvalidCredentials
 		}
 	}
