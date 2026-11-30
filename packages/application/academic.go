@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -19,6 +20,9 @@ type AcademicRepository interface {
 	CreateSubject(ctx context.Context, subject *domain.Subject) error
 	CreateMajor(ctx context.Context, major *domain.Major) error
 	ListMajors(ctx context.Context, institutionID string) ([]domain.Major, error)
+	EnrollStudentInMajor(ctx context.Context, enrollment *domain.StudentMajorEnrollment) error
+	CountMajorEnrollment(ctx context.Context, majorID string) (int, error)
+	FindStudentMajor(ctx context.Context, institutionID, studentUserID string) (*domain.StudentMajorEnrollment, error)
 }
 
 // AcademicService enforces the R1 academic rules.
@@ -140,4 +144,60 @@ func (s *AcademicService) CreateMajor(ctx context.Context, institutionID, name s
 
 func (s *AcademicService) ListMajors(ctx context.Context, institutionID string) ([]domain.Major, error) {
 	return s.repo.ListMajors(ctx, institutionID)
+}
+
+// EnrollStudentInMajor enforces R1's "one active major per student per
+// institution" rule and the optional major quota. A conflict never overwrites
+// an existing enrollment.
+func (s *AcademicService) EnrollStudentInMajor(ctx context.Context, institutionID, studentUserID, majorID string) (*domain.StudentMajorEnrollment, error) {
+	foundationID, err := domain.TenantFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if institutionID == "" || studentUserID == "" || majorID == "" {
+		return nil, errors.New("major enrollment needs institution, student and major")
+	}
+	majors, err := s.repo.ListMajors(ctx, institutionID)
+	if err != nil {
+		return nil, err
+	}
+	var selected *domain.Major
+	for i := range majors {
+		if majors[i].ID == majorID {
+			selected = &majors[i]
+			break
+		}
+	}
+	if selected == nil {
+		return nil, domain.ErrNotFound
+	}
+	if !selected.Active {
+		return nil, errors.New("major is not active")
+	}
+	if _, err := s.repo.FindStudentMajor(ctx, institutionID, studentUserID); err == nil {
+		return nil, domain.ErrConflict
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return nil, err
+	}
+	count, err := s.repo.CountMajorEnrollment(ctx, majorID)
+	if err != nil {
+		return nil, err
+	}
+	if selected.Quota > 0 && count >= selected.Quota {
+		return nil, errors.New("major quota is full")
+	}
+	id, err := s.newID()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	enrollment := &domain.StudentMajorEnrollment{
+		ID: id, FoundationID: foundationID, InstitutionID: institutionID,
+		StudentUserID: studentUserID, MajorID: majorID,
+		EnrolledAt: now, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := s.repo.EnrollStudentInMajor(ctx, enrollment); err != nil {
+		return nil, err
+	}
+	return enrollment, nil
 }
