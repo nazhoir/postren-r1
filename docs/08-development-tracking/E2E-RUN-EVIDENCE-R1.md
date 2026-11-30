@@ -98,6 +98,24 @@ Uji TOTP browser nyata (`mfa.spec.ts`) juga PASS di firefox, webkit, dan msedge 
 
 Akun uji MFA dihapus dari database lokal setelah verifikasi.
 
+## Perbaikan error ringkasan dashboard (30 November 2026)
+
+Run TOTP sebelumnya memperlihatkan alert "Jumlah orang terdata gagal dimuat" pada `/dashboard`. Diagnosis tim menemukan akar masalah: `UserRepository.List` memindai `birth_place` dan `birth_date` yang nullable ke field non-pointer `domain.UserView`. Satu baris uji sintetis aktif memiliki kedua kolom NULL, sehingga `/dashboard` **dan** `/siswa` gagal. `UAT-STF-02` sebelumnya false-pass karena spec kembali lebih awal saat filter tidak muncul.
+
+Perbaikan: pemindaian memakai `sql.NullString`/`sql.NullTime`, handler `/dashboard` mencatat `slog.Error` dengan `request_id` (tanpa PII), serta regression test `TestUserListToleratesNullBirthDate`. `SCR-01` dikembalikan ke assertion metrik ketat; `UAT-STF-02` kini gagal keras bila alert tampil atau tidak ada state sah.
+
+```
+go build ./...  exit 0
+go vet ./...    exit 0
+go test ./...   exit 0
+go test ./packages/infrastructure/persistence/postgres -run TestUserListToleratesNullBirthDate -count=1  PASS
+npx playwright test --project=chromium --workers=1 --retries=0 \
+  --grep 'SCR-01: login|UAT-STF-02' --reporter=list
+2 passed (5.2s)
+```
+
+Orkestrator mengulang E2E setelah perbaikan dengan server yang dijalankan ulang; hasil 2/2 PASS. Baris sintetis dengan kolom NULL sengaja dipertahankan sebagai kasus regresi. Bukti tim: `tmp/orchestrator/DIAGNOSIS.md`, `tmp/orchestrator/VERIFICATION.md` (gitignored).
+
 ## Batasan
 
 - WebKit adalah engine Playwright, bukan Safari/iOS nyata. Pengujian Safari/iOS/macOS tetap manual sesuai `uat-plan.md`.
