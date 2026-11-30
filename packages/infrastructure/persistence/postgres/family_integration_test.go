@@ -79,19 +79,22 @@ func TestFamilyLinksAndEnrollmentHistory(t *testing.T) {
 
 	svc := application.NewFamilyService(pgrepo.NewFamilyRepository(testPool),
 		application.NewAuditService(&memoryAudit{}, time.Now), time.Now)
-	if err := svc.LinkGuardian(tenantCtx, guardian.ID, student.ID, "father", true); err != nil {
+	if err := svc.LinkGuardian(tenantCtx, guardian.ID, student.ID, "father", true, true, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.LinkGuardian(tenantCtx, guardian.ID, student.ID, "mother", false); !errors.Is(err, domain.ErrConflict) {
+	if err := svc.LinkGuardian(tenantCtx, guardian.ID, student.ID, "mother", false, false, false); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("duplicate link: got %v", err)
 	}
-	if err := svc.LinkGuardian(tenantCtx, guardian.ID, guardian.ID, "guardian", false); !errors.Is(err, application.ErrSelfLink) {
+	if err := svc.LinkGuardian(tenantCtx, guardian.ID, guardian.ID, "guardian", false, false, false); !errors.Is(err, application.ErrSelfLink) {
 		t.Fatalf("self link: got %v", err)
 	}
 
 	links, err := svc.ListChildren(tenantCtx, guardian.ID)
 	if err != nil || len(links) != 1 || links[0].StudentUserID != student.ID || !links[0].Primary {
 		t.Fatalf("children = %+v, err = %v", links, err)
+	}
+	if !links[0].EmergencyContact || !links[0].CostBearer {
+		t.Fatalf("contact roles were not persisted: %+v", links[0])
 	}
 	history, err := svc.ListEnrollmentHistory(tenantCtx, student.ID)
 	if err != nil || len(history) != 2 {
