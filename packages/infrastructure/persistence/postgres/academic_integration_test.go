@@ -4,12 +4,50 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	pgrepo "postren/packages/infrastructure/persistence/postgres"
 
 	"postren/packages/application"
 	"postren/packages/domain"
 )
+
+func TestStudentMajorEnrollmentIsUniquePerInstitution(t *testing.T) {
+	resetDB(t)
+	ctx := context.Background()
+	foundation, err := testSvc.CreateFoundation(ctx, "Yayasan Jurusan", "jurusan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tctx := domain.WithTenant(ctx, foundation.ID)
+	institution, err := testSvc.CreateInstitution(tctx, foundation.ID, "SMP Jurusan", "school", "SMP")
+	if err != nil {
+		t.Fatal(err)
+	}
+	major, err := application.NewAcademicService(pgrepo.NewAcademicRepository(testPool)).
+		CreateMajor(tctx, institution.ID, "IPA", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	people := application.NewUserService(pgrepo.NewUserRepository(testPool), testProtector(t), time.Now)
+	student, err := people.Create(tctx, "Siswa Jurusan", "Bandung", time.Date(2012, 1, 2, 0, 0, 0, 0, time.UTC), "3210000000000401", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	svc := application.NewAcademicService(pgrepo.NewAcademicRepository(testPool))
+	first, err := svc.EnrollStudentInMajor(tctx, institution.ID, student.ID, major.ID)
+	if err != nil || first.MajorID != major.ID {
+		t.Fatalf("first enrollment = %+v err = %v", first, err)
+	}
+	if _, err := svc.EnrollStudentInMajor(tctx, institution.ID, student.ID, major.ID); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("second enrollment = %v, want ErrConflict", err)
+	}
+	found, err := pgrepo.NewAcademicRepository(testPool).FindStudentMajor(tctx, institution.ID, student.ID)
+	if err != nil || found.ID != first.ID {
+		t.Fatalf("stored enrollment = %+v err = %v", found, err)
+	}
+}
 
 func TestSetActiveAcademicYear(t *testing.T) {
 	resetDB(t)

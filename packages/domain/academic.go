@@ -43,6 +43,20 @@ type Subject struct {
 }
 
 // Major mirrors the major table. Quota is nullable in SQL; zero means unset.
+// StudentMajorEnrollment is the R1 record enforcing one active major per
+// student per institution. A closed row is soft-deleted, never overwritten.
+type StudentMajorEnrollment struct {
+	ID            string     `db:"id"`
+	FoundationID  string     `db:"foundation_id"`
+	InstitutionID string     `db:"institution_id"`
+	StudentUserID string     `db:"student_user_id"`
+	MajorID       string     `db:"major_id"`
+	EnrolledAt    time.Time  `db:"enrolled_at"`
+	CreatedAt     time.Time  `db:"created_at"`
+	UpdatedAt     time.Time  `db:"updated_at"`
+	DeletedAt     *time.Time `db:"deleted_at"`
+}
+
 type Major struct {
 	ID            string     `db:"id"`
 	FoundationID  string     `db:"foundation_id"`

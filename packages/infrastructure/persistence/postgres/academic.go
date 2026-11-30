@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -165,4 +166,54 @@ func (r *AcademicRepository) ListMajors(ctx context.Context, institutionID strin
 		return rows.Err()
 	})
 	return out, err
+}
+
+func (r *AcademicRepository) EnrollStudentInMajor(ctx context.Context, enrollment *domain.StudentMajorEnrollment) error {
+	return r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO student_major_enrollment
+			  (id, foundation_id, institution_id, student_user_id, major_id, enrolled_at, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			enrollment.ID, enrollment.FoundationID, enrollment.InstitutionID, enrollment.StudentUserID,
+			enrollment.MajorID, enrollment.EnrolledAt, enrollment.CreatedAt, enrollment.UpdatedAt)
+		if isUniqueViolation(err) {
+			return domain.ErrConflict
+		}
+		return err
+	})
+}
+
+func (r *AcademicRepository) CountMajorEnrollment(ctx context.Context, majorID string) (int, error) {
+	count := 0
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			SELECT count(*) FROM student_major_enrollment
+			WHERE major_id = $1 AND deleted_at IS NULL`, majorID).Scan(&count)
+	})
+	return count, err
+}
+
+func (r *AcademicRepository) FindStudentMajor(ctx context.Context, institutionID, studentUserID string) (*domain.StudentMajorEnrollment, error) {
+	var enrollment domain.StudentMajorEnrollment
+	err := r.manager.WithinTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			SELECT id, foundation_id, institution_id, student_user_id, major_id, enrolled_at, created_at, updated_at, deleted_at
+			FROM student_major_enrollment
+			WHERE institution_id = $1 AND student_user_id = $2 AND deleted_at IS NULL`, institutionID, studentUserID).
+			Scan(&enrollment.ID, &enrollment.FoundationID, &enrollment.InstitutionID, &enrollment.StudentUserID,
+				&enrollment.MajorID, &enrollment.EnrolledAt, &enrollment.CreatedAt, &enrollment.UpdatedAt, &enrollment.DeletedAt)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	return &enrollment, err
 }
