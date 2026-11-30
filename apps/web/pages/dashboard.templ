@@ -64,8 +64,8 @@ templ Dashboard(props ...DashboardData) {
 								}
 							}
 						} else if data.Loading {
-							<div role="status" class="flex items-center gap-2 text-sm text-muted-foreground">
-								@spinner.Spinner()
+							<div role="status" aria-live="polite" aria-busy="true" class="flex items-center gap-2 text-sm text-muted-foreground">
+								@spinner.Spinner(spinner.Props{Attributes: templ.Attributes{"aria-hidden": "true"}})
 								<span>Memuat ringkasan yayasan...</span>
 							</div>
 						} else {
@@ -115,12 +115,12 @@ templ Dashboard(props ...DashboardData) {
 												@table.Cell() {
 													if institution.Active {
 														@badge.Badge(badge.Props{Variant: badge.VariantOutline}) {
-															@icon.CircleCheck(icon.Props{Class: "size-3.5 text-primary"})
+															@icon.CircleCheck(icon.Props{Class: "size-3.5 text-primary", Attributes: templ.Attributes{"aria-hidden": "true"}})
 															<span>Aktif</span>
 														}
 													} else {
 														@badge.Badge(badge.Props{Variant: badge.VariantSecondary}) {
-															@icon.CircleAlert(icon.Props{Class: "size-3.5 text-muted-foreground"})
+															@icon.CircleAlert(icon.Props{Class: "size-3.5 text-muted-foreground", Attributes: templ.Attributes{"aria-hidden": "true"}})
 															<span>Nonaktif</span>
 														}
 													}
@@ -134,6 +134,7 @@ templ Dashboard(props ...DashboardData) {
 						}
 					</div>
 				}
+				<footer class="border-t border-border px-4 py-4 text-sm text-muted-foreground">Postren</footer>
 			</div>
 		}
 	}

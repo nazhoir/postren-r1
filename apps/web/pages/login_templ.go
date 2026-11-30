@@ -44,7 +44,7 @@ func Login() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<main id=\"main\" class=\"flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10\"><h1 class=\"sr-only\">Login dan Klaim Akun</h1><div class=\"flex w-full max-w-sm flex-col gap-6\"><a href=\"/\" class=\"flex items-center gap-2 self-center font-medium\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"flex min-h-svh flex-col\"><main id=\"main\" class=\"flex flex-1 flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10\"><h1 class=\"sr-only\">Login dan Klaim Akun</h1><div class=\"flex w-full max-w-sm flex-col gap-6\"><a href=\"/\" class=\"flex min-h-11 items-center gap-2 self-center px-2 font-medium focus-visible:ring-2 focus-visible:ring-ring\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -60,7 +60,7 @@ func Login() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</div></main>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</div></main><footer class=\"border-t border-border px-6 py-4 text-sm text-muted-foreground\">Postren</footer></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -91,20 +91,28 @@ func LoginFeedback(message string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div id=\"login-feedback\" role=\"status\" class=\"flex flex-col gap-2 rounded-md border border-border bg-card p-4 text-sm text-foreground\"><p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div id=\"login-feedback\" role=\"alert\" aria-live=\"polite\" class=\"flex flex-col gap-2 border border-destructive bg-card p-4 text-sm text-destructive\"><div class=\"flex items-start gap-2\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = icon.CircleAlert(icon.Props{Class: "size-4 shrink-0", Attributes: templ.Attributes{"aria-hidden": "true"}}).Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<span>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var4 string
 		templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(message)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/login.templ`, Line: 26, Col: 14}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/login.templ`, Line: 31, Col: 18}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</p><a href=\"/dashboard\" class=\"underline underline-offset-4\">Buka dashboard</a></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</span></div><a href=\"/login\" class=\"inline-flex min-h-11 items-center justify-center self-start text-foreground underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring\">Kembali ke masuk</a></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

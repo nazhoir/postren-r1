@@ -27,6 +27,8 @@ templ Privacy(data PrivacyData) {
 						<h1 class="text-2xl font-semibold">Privasi dan Hak Subjek Data</h1>
 						if data.ErrorMessage != "" {
 							@errorNotice("", "Preferensi persetujuan gagal disimpan", data.ErrorMessage + " Coba lagi.")
+						} else if data.Loading {
+							@loadingNotice("Memuat preferensi privasi...")
 						} else {
 							if data.Saved {
 								@savedNotice("privacy-saved", "Preferensi persetujuan diperbarui. Perubahan dicatat dalam riwayat.")
@@ -126,6 +128,7 @@ templ Privacy(data PrivacyData) {
 						}
 					</div>
 				}
+				<footer class="border-t border-border px-4 py-4 text-sm text-muted-foreground">Postren</footer>
 			</div>
 		}
 	}

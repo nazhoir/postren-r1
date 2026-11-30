@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"postren/apps/web/components/blocks/login"
 	"postren/apps/web/layouts"
 	"postren/packages/ui/components/alert"
 	"postren/packages/ui/components/button"
@@ -11,6 +12,14 @@ import (
 )
 
 templ Claim(data ClaimData) {
+	{{
+		codeAttrs := login.AriaFor(data.Errors, "code")
+		codeAttrs["data-testid"] = "claim-activation-code"
+		nikAttrs := login.AriaFor(data.Errors, "nik")
+		nikAttrs["data-testid"] = "claim-nik"
+		birthDateAttrs := login.AriaFor(data.Errors, "birth_date")
+		birthDateAttrs["data-testid"] = "claim-birth-date"
+	}}
 	@layouts.Base("Klaim Akun - Postren") {
 		<div class="flex min-h-svh flex-col">
 			<header class="flex h-16 shrink-0 items-center border-b border-border px-6">
@@ -75,12 +84,16 @@ templ Claim(data ClaimData) {
 										@input.Input(input.Props{
 											ID:          "code",
 											Name:        "code",
+											Class:       "min-h-11",
 											Placeholder: "Masukkan kode dari lembaga",
 											Required:    true,
-											Attributes:  templ.Attributes{"data-testid": "claim-activation-code"},
+											Attributes:  codeAttrs,
 										})
 										if data.Errors.Has("code") {
-											<p role="alert" class="mt-1 text-sm text-destructive" data-testid="claim-code-error">{ data.Errors["code"] }</p>
+											<p id="code-error" role="alert" class="mt-1 flex items-start gap-2 text-sm text-destructive" data-testid="claim-code-error">
+												@icon.CircleAlert(icon.Props{Class: "size-4 shrink-0", Attributes: templ.Attributes{"aria-hidden": "true"}})
+												<span>{ data.Errors["code"] }</span>
+											</p>
 										}
 									}
 									@field.Field() {
@@ -90,12 +103,16 @@ templ Claim(data ClaimData) {
 										@input.Input(input.Props{
 											ID:          "nik",
 											Name:        "nik",
+											Class:       "min-h-11",
 											Placeholder: "Masukkan NIK sesuai data lembaga",
 											Required:    true,
-											Attributes:  templ.Attributes{"data-testid": "claim-nik"},
+											Attributes:  nikAttrs,
 										})
 										if data.Errors.Has("nik") {
-											<p role="alert" class="mt-1 text-sm text-destructive" data-testid="claim-nik-error">{ data.Errors["nik"] }</p>
+											<p id="nik-error" role="alert" class="mt-1 flex items-start gap-2 text-sm text-destructive" data-testid="claim-nik-error">
+												@icon.CircleAlert(icon.Props{Class: "size-4 shrink-0", Attributes: templ.Attributes{"aria-hidden": "true"}})
+												<span>{ data.Errors["nik"] }</span>
+											</p>
 										}
 									}
 									@field.Field() {
@@ -103,14 +120,18 @@ templ Claim(data ClaimData) {
 											Tanggal Lahir
 										}
 										@input.Input(input.Props{
-											ID:          "birth_date",
-											Name:        "birth_date",
-											Type:        "date",
-											Required:    true,
-											Attributes:  templ.Attributes{"data-testid": "claim-birth-date"},
+											ID:         "birth_date",
+											Name:       "birth_date",
+											Type:       "date",
+											Class:      "min-h-11",
+											Required:   true,
+											Attributes: birthDateAttrs,
 										})
 										if data.Errors.Has("birth_date") {
-											<p role="alert" class="mt-1 text-sm text-destructive" data-testid="claim-birth-date-error">{ data.Errors["birth_date"] }</p>
+											<p id="birth_date-error" role="alert" class="mt-1 flex items-start gap-2 text-sm text-destructive" data-testid="claim-birth-date-error">
+												@icon.CircleAlert(icon.Props{Class: "size-4 shrink-0", Attributes: templ.Attributes{"aria-hidden": "true"}})
+												<span>{ data.Errors["birth_date"] }</span>
+											</p>
 										}
 									}
 								}
@@ -127,7 +148,7 @@ templ Claim(data ClaimData) {
 								@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11 w-full", Attributes: templ.Attributes{"data-testid": "claim-submit"}}) {
 									Klaim Akun
 								}
-								<a href="/login" class="min-h-11 text-center text-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring">Kembali ke masuk</a>
+								<a href="/login" class="inline-flex min-h-11 items-center justify-center text-center text-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring">Kembali ke masuk</a>
 							</form>
 						}
 					}

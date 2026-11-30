@@ -39,8 +39,8 @@ templ Siswa(data SiswaData) {
 								}
 							}
 						} else if data.Loading {
-							<div role="status" class="flex items-center gap-2 text-sm text-muted-foreground">
-								@spinner.Spinner()
+							<div role="status" aria-live="polite" aria-busy="true" class="flex items-center gap-2 text-sm text-muted-foreground">
+								@spinner.Spinner(spinner.Props{Attributes: templ.Attributes{"aria-hidden": "true"}})
 								<span>Memuat daftar siswa...</span>
 							</div>
 						} else if len(data.Students) == 0 {
@@ -64,7 +64,7 @@ templ Siswa(data SiswaData) {
 									Atur ulang
 								}
 							</div>
-							<div id="siswa-filter-empty" hidden?={ true } data-testid="student-empty" class="hidden flex flex-col items-start gap-3 border border-border bg-card p-6 text-sm">
+							<div id="siswa-filter-empty" hidden?={ true } aria-live="polite" data-testid="student-empty" class="hidden flex flex-col items-start gap-3 border border-border bg-card p-6 text-sm">
 								@icon.Search(icon.Props{Class: "size-6 text-muted-foreground", Attributes: templ.Attributes{"aria-hidden": "true"}})
 								<p>Tidak ada siswa yang cocok dengan filter ini. Ubah filter atau atur ulang pencarian.</p>
 							</div>
@@ -154,6 +154,7 @@ templ Siswa(data SiswaData) {
 						}
 					</div>
 				}
+				<footer class="border-t border-border px-4 py-4 text-sm text-muted-foreground">Postren</footer>
 			</div>
 		}
 	}

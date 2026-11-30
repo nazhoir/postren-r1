@@ -203,6 +203,7 @@ templ Content(props ...ContentProps) {
 				data-templ-default-open?={ s.open }
 			}
 			data-templ-modal={ strconv.FormatBool(p.Modal == nil || *p.Modal) }
+			aria-modal={ strconv.FormatBool(p.Modal == nil || *p.Modal) }
 			if s.disableClickAway {
 				data-templ-disable-pointer-dismissal="true"
 			}
@@ -218,7 +219,7 @@ templ Content(props ...ContentProps) {
 			if !p.HideCloseButton {
 				@button.Button(button.Props{
 					Variant: button.VariantGhost,
-					Size:    button.SizeIconSm,
+					Size:    button.SizeIcon,
 					Class:   "absolute top-5 right-5 bg-secondary",
 					Attributes: templ.Attributes{
 						"data-slot":             "dialog-close",

@@ -102,7 +102,7 @@ type SeparatorProps struct {
 // 1:1 base/ui/item.tsx: structure lives here, the look comes from the
 // active style-*.css via the classes.
 func itemClasses(variant Variant, size Size) string {
-	base := "[a]:hover:bg-muted rounded-none border text-sm group/item flex w-full flex-wrap items-center transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors"
+	base := "[a]:hover:bg-muted rounded-none border text-sm group/item flex w-full flex-wrap items-center transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring [a]:transition-colors"
 	return utils.CN(base, variantClasses(variant), sizeClasses(size))
 }
 
