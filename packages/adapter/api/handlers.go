@@ -276,6 +276,7 @@ func issueApiToken(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusInternalServerError, "INTERNAL", "session lookup failed")
 	}
+	ctx = domain.WithActor(ctx, userID)
 
 	raw, meta, err := deps.Tokens.Issue(ctx, userID, foundationID, tokenTTL)
 	if err != nil {
@@ -294,9 +295,11 @@ func revokeApiToken(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "tenant not found")
 	}
-	if _, err := bearerActor(ctx, c, deps); err != nil {
+	actorID, err := bearerActor(ctx, c, deps)
+	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	ctx = domain.WithActor(ctx, actorID)
 	revoked, err := deps.Tokens.RevokeWithReceipt(ctx, c.Params("id"))
 	if errors.Is(err, domain.ErrNotFound) {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "token not found")
@@ -495,6 +498,7 @@ func decidePpdbApplication(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	ctx = domain.WithActor(ctx, actorID)
 	var req decisionRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid decision")
@@ -618,6 +622,7 @@ func recordPayment(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	ctx = domain.WithActor(ctx, actorID)
 	var req paymentRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid payment request")
@@ -661,6 +666,7 @@ func refundPayment(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	ctx = domain.WithActor(ctx, actorID)
 	var req refundRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid refund request")
@@ -789,6 +795,7 @@ func recordAttendance(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	ctx = domain.WithActor(ctx, actorID)
 	var req attendanceRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid attendance request")
@@ -917,6 +924,7 @@ func createWebhook(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	ctx = domain.WithActor(ctx, actorID)
 	var req webhookCreateRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return observability.WriteError(c, fiber.StatusBadRequest, "VALIDATION_ERROR", "invalid webhook request")
@@ -957,6 +965,7 @@ func deleteWebhook(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	ctx = domain.WithActor(ctx, actorID)
 	sub, err := deps.Webhooks.Delete(ctx, actorID, c.Params("id"))
 	if errors.Is(err, domain.ErrNotFound) {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "subscription not found")
@@ -980,6 +989,7 @@ func rotateWebhook(c fiber.Ctx, deps *Deps) error {
 	if err != nil {
 		return observability.WriteError(c, fiber.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 	}
+	ctx = domain.WithActor(ctx, actorID)
 	created, err := deps.Webhooks.Rotate(ctx, actorID, c.Params("id"))
 	if errors.Is(err, domain.ErrNotFound) {
 		return observability.WriteError(c, fiber.StatusNotFound, "NOT_FOUND", "subscription not found")

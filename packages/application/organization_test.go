@@ -2,11 +2,26 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"postren/packages/domain"
 )
+
+type recordingAuditStore struct {
+	entries []domain.AuditEntry
+	err     error
+}
+
+func (s *recordingAuditStore) Append(_ context.Context, entry *domain.AuditEntry) error {
+	if s.err != nil {
+		return s.err
+	}
+	s.entries = append(s.entries, *entry)
+	return nil
+}
 
 type organizationRepoStub struct {
 	foundations  map[string]*domain.Foundation
@@ -194,6 +209,140 @@ func TestOrganizationService_ListPositions(t *testing.T) {
 				if got[i].ID != id {
 					t.Fatalf("position %d = %q, want %q", i, got[i].ID, id)
 				}
+			}
+		})
+	}
+}
+
+func TestOrganizationService_CreateInstitution_Audit(t *testing.T) {
+	auditErr := errors.New("audit store unavailable")
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name      string
+		ctx       context.Context
+		auditErr  error
+		wantActor string
+		wantErr   error
+	}{
+		{
+			name:      "records audit with actor from context",
+			ctx:       domain.WithActor(context.Background(), "admin-1"),
+			wantActor: "admin-1",
+		},
+		{
+			name:      "falls back to anonymous when actor absent",
+			ctx:       context.Background(),
+			wantActor: "",
+		},
+		{
+			name:     "propagates audit store failure",
+			ctx:      domain.WithActor(context.Background(), "admin-1"),
+			auditErr: auditErr,
+			wantErr:  auditErr,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			auditStore := &recordingAuditStore{err: tt.auditErr}
+			auditSvc := NewAuditService(auditStore, func() time.Time { return now })
+			svc := NewOrganizationService(&organizationRepoStub{}).WithAudit(auditSvc)
+
+			inst, err := svc.CreateInstitution(tt.ctx, "foundation-1", "MA Al-Ikhlas", "madrasah", "MA")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErr != nil {
+				if inst != nil {
+					t.Fatalf("institution = %+v, want nil on error", inst)
+				}
+				return
+			}
+			if len(auditStore.entries) != 1 {
+				t.Fatalf("audit entries = %d, want 1", len(auditStore.entries))
+			}
+			entry := auditStore.entries[0]
+			if entry.FoundationID != "foundation-1" || entry.ActorID != tt.wantActor ||
+				entry.Action != "institution.create" || entry.Entity != "institution" ||
+				entry.EntityID != inst.ID || entry.Reason != "institution created" ||
+				entry.Before != nil {
+				t.Fatalf("unexpected audit entry: %+v", entry)
+			}
+			var after map[string]string
+			if err := json.Unmarshal(entry.After, &after); err != nil {
+				t.Fatalf("unmarshal after: %v", err)
+			}
+			if after["name"] != "MA Al-Ikhlas" || after["type"] != "madrasah" || after["education_level"] != "MA" {
+				t.Fatalf("after = %+v, want name/type/education_level", after)
+			}
+		})
+	}
+}
+
+func TestOrganizationService_CreateFoundationPosition_Audit(t *testing.T) {
+	auditErr := errors.New("audit store unavailable")
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name      string
+		ctx       context.Context
+		auditErr  error
+		wantActor string
+		wantErr   error
+	}{
+		{
+			name:      "records audit with actor from context",
+			ctx:       domain.WithActor(context.Background(), "admin-1"),
+			wantActor: "admin-1",
+		},
+		{
+			name:      "falls back to anonymous when actor absent",
+			ctx:       context.Background(),
+			wantActor: "",
+		},
+		{
+			name:     "propagates audit store failure",
+			ctx:      domain.WithActor(context.Background(), "admin-1"),
+			auditErr: auditErr,
+			wantErr:  auditErr,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			auditStore := &recordingAuditStore{err: tt.auditErr}
+			auditSvc := NewAuditService(auditStore, func() time.Time { return now })
+			svc := NewOrganizationService(&organizationRepoStub{}).WithAudit(auditSvc)
+
+			pos, err := svc.CreateFoundationPosition(tt.ctx, "foundation-1", "Bendahara")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErr != nil {
+				if pos != nil {
+					t.Fatalf("position = %+v, want nil on error", pos)
+				}
+				return
+			}
+			if len(auditStore.entries) != 1 {
+				t.Fatalf("audit entries = %d, want 1", len(auditStore.entries))
+			}
+			entry := auditStore.entries[0]
+			if entry.FoundationID != "foundation-1" || entry.ActorID != tt.wantActor ||
+				entry.Action != "position.create" || entry.Entity != "position" ||
+				entry.EntityID != pos.ID || entry.Reason != "position created" ||
+				entry.Before != nil {
+				t.Fatalf("unexpected audit entry: %+v", entry)
+			}
+			var after map[string]string
+			if err := json.Unmarshal(entry.After, &after); err != nil {
+				t.Fatalf("unmarshal after: %v", err)
+			}
+			if after["name"] != "Bendahara" {
+				t.Fatalf("after = %+v, want name=Bendahara", after)
 			}
 		})
 	}

@@ -419,3 +419,125 @@ func TestPPDBConsentAndLinkTokenVerification(t *testing.T) {
 		t.Fatalf("valid get ppdb status=%d body=%v", status, found)
 	}
 }
+
+type capturingAuditStore struct {
+	entries []*domain.AuditEntry
+}
+
+func (s *capturingAuditStore) Append(_ context.Context, entry *domain.AuditEntry) error {
+	copy := *entry
+	s.entries = append(s.entries, &copy)
+	return nil
+}
+
+func TestApiTokenAuditHooks(t *testing.T) {
+	hash, _ := application.HashPassword("secretpassword")
+	accounts := &tokenAccounts{byNIY: map[string]*domain.LoginAccount{
+		"123456": {
+			Account: domain.Account{ID: "acc-1", UserID: "user-1", PasswordHash: hash},
+			NIY:     "123456", Email: "user1@pilot.postren.example",
+		},
+		"654321": {
+			Account: domain.Account{ID: "acc-2", UserID: "user-2", PasswordHash: hash},
+			NIY:     "654321", Email: "user2@pilot.postren.example",
+		},
+	}}
+	sessions := &tokenSessions{byToken: map[string]string{}}
+	store := newTokenStoreFake()
+	auditStore := &capturingAuditStore{}
+	auditSvc := application.NewAuditService(auditStore, time.Now)
+
+	deps := &Deps{
+		Organizations: application.NewOrganizationService(tokenFoundationRepo{}),
+		Auth:          application.NewAuthService(accounts, sessions, tokenNotifier{}, time.Now),
+		Tokens:        application.NewTokenService(store, time.Now).WithAudit(auditSvc),
+		Sessions:      sessions,
+		Audit:         auditSvc,
+	}
+	app := fiber.New()
+	app.Use(observability.Middleware())
+	Register(app, deps)
+
+	// Issue token for user-1
+	status, body1 := doAPI(app, http.MethodPost, "/api/v1/auth/token", `{"grant_type":"password","niy":"123456","password":"secretpassword"}`, nil)
+	if status != http.StatusOK {
+		t.Fatalf("issue user-1 status = %d, body = %v", status, body1)
+	}
+	raw1, _ := body1["token"].(string)
+	tokenID1, _ := body1["id"].(string)
+
+	// Issue token for user-2 so user-2 can revoke user-1's token via Bearer auth
+	status, body2 := doAPI(app, http.MethodPost, "/api/v1/auth/token", `{"grant_type":"password","niy":"654321","password":"secretpassword"}`, nil)
+	if status != http.StatusOK {
+		t.Fatalf("issue user-2 status = %d, body = %v", status, body2)
+	}
+	raw2, _ := body2["token"].(string)
+
+	// Revoke user-1's token while authenticated as user-2
+	status, revBody := doAPI(app, http.MethodDelete, "/api/v1/auth/tokens/"+tokenID1, "", map[string]string{
+		fiber.HeaderAuthorization: "Bearer " + raw2,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("revoke status = %d, body = %v", status, revBody)
+	}
+
+	if len(auditStore.entries) != 3 {
+		t.Fatalf("audit entries = %d, want 3", len(auditStore.entries))
+	}
+
+	tests := []struct {
+		name         string
+		entry        *domain.AuditEntry
+		wantAction   string
+		wantActorID  string
+		wantEntityID string
+		secretToken  string
+		secretHash   string
+	}{
+		{
+			name:         "issue user-1 token records authenticated actor without secret",
+			entry:        auditStore.entries[0],
+			wantAction:   "api_token.issue",
+			wantActorID:  "user-1",
+			wantEntityID: tokenID1,
+			secretToken:  raw1,
+			secretHash:   store.byID[tokenID1].Hash,
+		},
+		{
+			name:         "revoke token records bearer actor from context without secret",
+			entry:        auditStore.entries[2],
+			wantAction:   "api_token.revoke",
+			wantActorID:  "user-2",
+			wantEntityID: tokenID1,
+			secretToken:  raw1,
+			secretHash:   store.byID[tokenID1].Hash,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.entry.FoundationID != "foundation-1" {
+				t.Errorf("foundation_id = %q, want %q", tt.entry.FoundationID, "foundation-1")
+			}
+			if tt.entry.Action != tt.wantAction {
+				t.Errorf("action = %q, want %q", tt.entry.Action, tt.wantAction)
+			}
+			if tt.entry.Entity != "api_token" {
+				t.Errorf("entity = %q, want %q", tt.entry.Entity, "api_token")
+			}
+			if tt.entry.EntityID != tt.wantEntityID {
+				t.Errorf("entity_id = %q, want %q", tt.entry.EntityID, tt.wantEntityID)
+			}
+			if tt.entry.ActorID != tt.wantActorID {
+				t.Errorf("actor_id = %q, want %q", tt.entry.ActorID, tt.wantActorID)
+			}
+			after := string(tt.entry.After)
+			if tt.secretToken != "" && strings.Contains(after, tt.secretToken) {
+				t.Errorf("audit After leaked raw token")
+			}
+			if tt.secretHash != "" && strings.Contains(after, tt.secretHash) {
+				t.Errorf("audit After leaked token hash")
+			}
+		})
+	}
+}
