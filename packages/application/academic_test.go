@@ -19,11 +19,11 @@ type academicRepoStub struct {
 }
 
 func (s *academicRepoStub) CreateAcademicYear(context.Context, *domain.AcademicYear) error {
-	return nil
+	return s.err
 }
 
 func (s *academicRepoStub) ListAcademicYears(context.Context, string) ([]domain.AcademicYear, error) {
-	return nil, nil
+	return []domain.AcademicYear{{ID: "y1", Name: "2026/2027", Active: true}}, s.err
 }
 
 func (s *academicRepoStub) SetActiveAcademicYear(_ context.Context, institutionID, yearID string) error {
@@ -32,11 +32,94 @@ func (s *academicRepoStub) SetActiveAcademicYear(_ context.Context, institutionI
 	return s.err
 }
 
-func (s *academicRepoStub) CreateClassroom(context.Context, *domain.Classroom) error { return nil }
+func (s *academicRepoStub) CreateClassroom(context.Context, *domain.Classroom) error { return s.err }
 
-func (s *academicRepoStub) CreateSubject(context.Context, *domain.Subject) error { return nil }
+func (s *academicRepoStub) CreateSubject(context.Context, *domain.Subject) error { return s.err }
 
-func (s *academicRepoStub) CreateMajor(context.Context, *domain.Major) error { return nil }
+func (s *academicRepoStub) CreateMajor(context.Context, *domain.Major) error { return s.err }
+
+func TestAcademicService_CreateAndList(t *testing.T) {
+	t.Parallel()
+
+	ctx := domain.WithTenant(context.Background(), "foundation-1")
+	repoErr := errors.New("db error")
+
+	t.Run("creates academic year, classroom, subject, and major", func(t *testing.T) {
+		t.Parallel()
+
+		repo := &academicRepoStub{majors: []domain.Major{{ID: "m1", Name: "IPA"}}}
+		svc := NewAcademicService(repo)
+
+		yr, err := svc.CreateAcademicYear(ctx, "inst-1", "2026/2027", true)
+		if err != nil || yr.ID == "" {
+			t.Fatalf("CreateAcademicYear() = %+v, err = %v", yr, err)
+		}
+		yrs, err := svc.ListAcademicYears(ctx, "inst-1")
+		if err != nil || len(yrs) != 1 {
+			t.Fatalf("ListAcademicYears() = %+v, err = %v", yrs, err)
+		}
+		cls, err := svc.CreateClassroom(ctx, "inst-1", yr.ID, "X-A", 30, "teacher-1")
+		if err != nil || cls.Capacity != 30 {
+			t.Fatalf("CreateClassroom() = %+v, err = %v", cls, err)
+		}
+		sub, err := svc.CreateSubject(ctx, "inst-1", "Matematika", 75, 1.5)
+		if err != nil || sub.PassingScore != 75 {
+			t.Fatalf("CreateSubject() = %+v, err = %v", sub, err)
+		}
+		maj, err := svc.CreateMajor(ctx, "inst-1", "IPA", 40)
+		if err != nil || !maj.Active {
+			t.Fatalf("CreateMajor() = %+v, err = %v", maj, err)
+		}
+		majs, err := svc.ListMajors(ctx, "inst-1")
+		if err != nil || len(majs) != 1 {
+			t.Fatalf("ListMajors() = %+v, err = %v", majs, err)
+		}
+	})
+
+	t.Run("validation and error paths", func(t *testing.T) {
+		t.Parallel()
+
+		svc := NewAcademicService(&academicRepoStub{})
+		if _, err := svc.CreateAcademicYear(context.Background(), "i1", "2026", true); !errors.Is(err, domain.ErrTenantMissing) {
+			t.Fatalf("expected ErrTenantMissing, got %v", err)
+		}
+		if _, err := svc.CreateAcademicYear(ctx, "", "2026", true); err == nil {
+			t.Fatal("expected empty institution error")
+		}
+		if _, err := svc.CreateClassroom(context.Background(), "i1", "y1", "X", 20, "t1"); !errors.Is(err, domain.ErrTenantMissing) {
+			t.Fatalf("expected ErrTenantMissing, got %v", err)
+		}
+		if _, err := svc.CreateClassroom(ctx, "i1", "y1", "X", 0, "t1"); err == nil {
+			t.Fatal("expected non-positive capacity error")
+		}
+		if _, err := svc.CreateSubject(context.Background(), "i1", "Math", 75, 1); !errors.Is(err, domain.ErrTenantMissing) {
+			t.Fatalf("expected ErrTenantMissing, got %v", err)
+		}
+		if _, err := svc.CreateSubject(ctx, "i1", "Math", 101, 1); err == nil {
+			t.Fatal("expected invalid passingScore error")
+		}
+		if _, err := svc.CreateMajor(context.Background(), "i1", "IPA", 10); !errors.Is(err, domain.ErrTenantMissing) {
+			t.Fatalf("expected ErrTenantMissing, got %v", err)
+		}
+		if _, err := svc.CreateMajor(ctx, "i1", "IPA", -1); err == nil {
+			t.Fatal("expected negative quota error")
+		}
+
+		errSvc := NewAcademicService(&academicRepoStub{err: repoErr})
+		if _, err := errSvc.CreateAcademicYear(ctx, "i1", "2026", true); !errors.Is(err, repoErr) {
+			t.Fatalf("expected repoErr, got %v", err)
+		}
+		if _, err := errSvc.CreateClassroom(ctx, "i1", "y1", "X", 20, "t1"); !errors.Is(err, repoErr) {
+			t.Fatalf("expected repoErr, got %v", err)
+		}
+		if _, err := errSvc.CreateSubject(ctx, "i1", "Math", 75, 1); !errors.Is(err, repoErr) {
+			t.Fatalf("expected repoErr, got %v", err)
+		}
+		if _, err := errSvc.CreateMajor(ctx, "i1", "IPA", 10); !errors.Is(err, repoErr) {
+			t.Fatalf("expected repoErr, got %v", err)
+		}
+	})
+}
 
 func (s *academicRepoStub) ListMajors(context.Context, string) ([]domain.Major, error) {
 	return s.majors, s.err

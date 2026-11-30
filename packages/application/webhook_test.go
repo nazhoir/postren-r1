@@ -327,3 +327,74 @@ func TestWebhookDeliverRefusesRedirect(t *testing.T) {
 		t.Fatalf("redirect delivery: got %v, want ErrWebhookRedirectBlocked", err)
 	}
 }
+
+func TestWebhookListRotateDeleteAndFanOut(t *testing.T) {
+	signer, err := security.NewTenantWebhookSigner("a-long-enough-master-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	var hits int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	store := newMemoryWebhookStore()
+	store.subs["sub-1"] = &domain.WebhookSubscription{
+		ID: "sub-1", FoundationID: "foundation-1", URL: server.URL,
+		Events: "payment.recorded", KeyVersion: 1, Status: domain.WebhookStatusActive,
+	}
+	store.subs["sub-other"] = &domain.WebhookSubscription{
+		ID: "sub-other", FoundationID: "foundation-2", URL: server.URL,
+		Events: "payment.recorded", KeyVersion: 1, Status: domain.WebhookStatusActive,
+	}
+	store.subs["sub-revoked"] = &domain.WebhookSubscription{
+		ID: "sub-revoked", FoundationID: "foundation-1", URL: server.URL,
+		Events: "payment.recorded", KeyVersion: 1, Status: "revoked",
+	}
+
+	svc := webhookFixture(store, signer, now, WithWebhookHTTPClient(server.Client()))
+	ctx := domain.WithTenant(context.Background(), "foundation-1")
+
+	if _, err := svc.List(context.Background()); !errors.Is(err, domain.ErrTenantMissing) {
+		t.Fatalf("List without tenant = %v, want ErrTenantMissing", err)
+	}
+	list, err := svc.List(ctx)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("List() = %d, err = %v", len(list), err)
+	}
+
+	if err := svc.DeliverToFoundation(context.Background(), "foundation-1", "payment.recorded", []byte(`{}`)); !errors.Is(err, domain.ErrTenantMissing) {
+		t.Fatalf("DeliverToFoundation without tenant = %v", err)
+	}
+	if err := svc.DeliverToFoundation(ctx, "foundation-1", "payment.recorded", []byte(`{}`)); err != nil {
+		t.Fatalf("DeliverToFoundation() = %v", err)
+	}
+	if hits != 1 {
+		t.Fatalf("fan-out hits = %d, want 1", hits)
+	}
+
+	rotated, err := svc.Rotate(ctx, "admin-1", "sub-1")
+	if err != nil || rotated.Subscription.KeyVersion != 2 || rotated.Secret == "" {
+		t.Fatalf("Rotate() = %+v, err = %v", rotated, err)
+	}
+	if _, err := svc.Rotate(ctx, "admin-1", "sub-other"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Rotate cross-tenant = %v, want ErrNotFound", err)
+	}
+	if _, err := svc.Rotate(ctx, "", "sub-1"); err == nil {
+		t.Fatal("Rotate without actor accepted")
+	}
+
+	deleted, err := svc.Delete(ctx, "admin-1", "sub-1")
+	if err != nil || deleted.Status != "revoked" {
+		t.Fatalf("Delete() = %+v, err = %v", deleted, err)
+	}
+	if _, err := svc.Delete(ctx, "admin-1", "sub-other"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Delete cross-tenant = %v, want ErrNotFound", err)
+	}
+	if _, err := svc.Delete(ctx, "", "sub-1"); err == nil {
+		t.Fatal("Delete without actor accepted")
+	}
+}
