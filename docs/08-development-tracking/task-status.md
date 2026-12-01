@@ -12,8 +12,8 @@ Status yang berlaku: `BACKLOG` · `READY` · `IN PROGRESS` · `IN REVIEW` · `BL
 
 | Status | Jumlah Task | Baseline R1 + Ledger (48 Task) | Total SP | Daftar Task |
 |---|---:|---:|---:|---|
-| **DONE** | **21** | 21 (115 SP) | **115** | `001, 002, 006, 010, 011, 012, 014, 015, 016, 017, 019, 024, 034, 035, 036, 037, 042, 044, 045, 047, 049` |
-| **IN REVIEW** | **30** | 27 (133 SP) | **154** | `003, 004, 005, 007, 008, 009, 013, 018, 020, 021, 022, 023, 025, 026, 027, 028, 029, 030, 031, 032, 033, 038, 039, 041, 043, 046, 050, 051, 052, 053` |
+| **DONE** | **22** | 22 (118 SP) | **118** | `001, 002, 006, 010, 011, 012, 014, 015, 016, 017, 019, 024, 028, 034, 035, 036, 037, 042, 044, 045, 047, 049` |
+| **IN REVIEW** | **29** | 26 (130 SP) | **151** | `003, 004, 005, 007, 008, 009, 013, 018, 020, 021, 022, 023, 025, 026, 027, 029, 030, 031, 032, 033, 038, 039, 041, 043, 046, 050, 051, 052, 053` |
 | **IN PROGRESS** | **1** | 1 (5 SP) | **5** | `040` |
 | **READY** | **0** | 0 (— SP) | **—** | Tidak ada |
 | **BLOCKED** | **0** | 0 (— SP) | **—** | Tidak ada |
@@ -53,7 +53,7 @@ Status yang berlaku: `BACKLOG` · `READY` · `IN PROGRESS` · `IN REVIEW` · `BL
 | TASK-025 | M1 / S2 | 8 | IN REVIEW | `adapter/apiclient` Bearer dengan timeout, error contract, 401 generik, dan `HasRole` lulus test. Integrasi sesi web nyata & seluruh halaman R1 masih TODO. |
 | TASK-026 | M1 / S2 | 5 | IN REVIEW | `AppSidebar(role)` + `NavForRole` hijau. Sesi nyata & uji `Sheet` mobile (`< md`, tanpa bottom nav) pada `templ` live masih TODO. |
 | TASK-027 | M2 / S3 | 5 | IN REVIEW | **P0 R1**: `pages.Claim`, `pages.ChangePassword`, dan form login kini tersambung ke `ClaimService`/`AuthService` di `apps/web/main.go`. Click-through browser ada di `auth.spec.ts` (klaim → login → ganti password → login ulang) dan PASS di chromium, firefox, webkit, msedge (1 Des 2026); password sementara = kode aktivasi dan wajib diganti saat login pertama. Masih IN REVIEW karena UAT pilot nyata belum. |
-| TASK-028 | M2 / S3 | 3 | IN REVIEW | Helper validasi + error per field di login ada. `ValidateClaim` memakai `validator/v10` untuk kode, NIK, dan tanggal lahir; field error dirender di `/claim` dengan `role="alert"`. Layar R1 lain (institusi, absensi, privasi) masih memakai helper per-field lokal. |
+| TASK-028 | M2 / S3 | 3 | DONE | Helper validasi bersama di `apps/web/components/blocks/login/validation.go` memakai `validator/v10` untuk klaim, ditambah `ValidateInstitution` dan `ValidateAttendance` yang dipakai handler institusi dan absensi; field error dirender dengan `role="alert"`. Konsen privasi memakai aturan bisnis di service. Unit test `TestValidateInstitutionAndAttendance` PASS; E2E chromium 11/11 PASS. `DONE` = `LOCAL ACCEPTED` (`D-072`). |
 | TASK-029 | M3 / S4 | 5 | IN REVIEW | **P0 R1**: `pages.Students` dan dashboard kini memakai data Postgres nyata (`Users.List`, `Organizations.ListInstitutions`), tabel→kartu ≤640 px, tanpa angka placeholder. Diverifikasi di browser lewat `UAT-STF-02` (`/students`) dan `SCR-01` (`/dashboard`) pada keempat project; 10/10 PASS tiap project (1 Des 2026). Masih IN REVIEW karena UAT pilot nyata belum. |
 | TASK-030 | M3 / S4 | 5 | IN REVIEW | **P0 R1**: `TeamSwitcher` menerima daftar lembaga nyata lewat `AppSidebarWithTeams`; `POST /app/tenant-switch` memverifikasi sesi, UUID, dan keanggotaan aktif sebelum mengganti konteks. Hak per konteks kini memakai `position_permission` (PR #60–#61). Masih IN REVIEW karena UAT nyata belum. |
 | TASK-031 | M3 / S4 | 3 | IN REVIEW | **Downgrade (FS & Q13)**: Uji breakpoint awal ada. Uji lintas 4 browser (chromium, firefox, webkit, msedge) sudah diulang setelah `TASK-027/029` live: 10/10 PASS tiap project dengan `--workers=1 --retries=0` (1 Des 2026). Masih TODO: zoom 200% manual, Safari iOS/macOS asli, dan screenshot bukti. |
