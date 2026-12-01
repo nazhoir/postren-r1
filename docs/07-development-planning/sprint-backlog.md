@@ -64,7 +64,7 @@ Goal: "Layar R1 (`SCR-01–03`) berjalan di `templ` live lintas 4 browser sesuai
 |---|---|---|---|---|---:|
 | TASK-022 | Pola state loading/empty/error (live `templ`) | DESIGN | P1 | Developer + AI | 3 |
 | TASK-023 | Accessibility WCAG 2.1 AA & target ≥44 px | DESIGN/QA | P1 | Developer + AI (Gate: QA Reviewer) | 3 |
-| TASK-029 | Layar R1 `SCR-01–03` (`pages/siswa.templ` + dashboard nyata) | FRONTEND | P0 | Developer + AI | 5 |
+| TASK-029 | Layar R1 `SCR-01–03` (`pages/students.templ` + dashboard nyata) | FRONTEND | P0 | Developer + AI | 5 |
 | TASK-030 | Tenant switching context (`TeamSwitcher`) | FRONTEND | P0 | Developer + AI | 5 |
 | TASK-031 | QA responsive breakpoints (4 browser live `templ`) | QA | P1 | Developer + AI (Gate: QA Reviewer) | 3 |
 | TASK-033 | Unit test domain & application R1 (target ≥80%) | QA | P0 | Developer + AI | 5 |

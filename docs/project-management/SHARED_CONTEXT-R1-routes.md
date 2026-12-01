@@ -28,7 +28,7 @@ Menutup 4 rute R1 yang belum ada di aplikasi `templ` live sehingga 16 instance P
 
 - 24 PASS / 16 SKIP / 0 FAIL Playwright di 4 browser.
 - 16 SKIP berasal dari 4 definisi × 4 browser: `UAT-ADM-02`, `UAT-ADM-04`, `UAT-GRU-02`, dan klaim (klaim sudahaktif setelah `E2E_CLAIM_NIY`).
-- Rute yang ada: `/`, `/login`, `/claim`, `/change-password`, `/dashboard`, `/siswa`, `/app/api-tokens`, `/app/tenant-switch`, `/healthz`, `/readyz`, `/api/v1/*`.
+- Rute yang ada: `/`, `/login`, `/claim`, `/change-password`, `/dashboard`, `/students`, `/app/api-tokens`, `/app/tenant-switch`, `/healthz`, `/readyz`, `/api/v1/*`. `/siswa` sudah dihapus tanpa alias.
 - Layanan yang sudah ada: `OrganizationService`, `AttendanceService`, `ConsentService`, `UserService`, `AuditService`, beserta repository Postgres.
 - `000010` sudah terpasang di database dev lokal; tabel `classroom`, `subject`, `major`, `academic_year`, `attendance`, `consent` tersedia.
 
@@ -162,7 +162,7 @@ Setiap baris memiliki tepat satu owner dan minimal satu verifier yang bukan owne
 ## RISIKO
 
 - Service yang ada mungkin belum punya metode create/activate yang dibutuhkan UI.
-- Spec lama masih mengasumsikan rute `/students`; harus diganti ke `/siswa`.
+- Rute `/students` kini menjadi satu-satunya rute daftar siswa; `/siswa` sudah dihapus tanpa alias. Spec lama yang masih memakai `/siswa` harus diperbarui.
 - Turnstile dan kredensial staging belum tersedia (`BL-004`), jadi verifikasi penuh hanya di lokal.
 - Safari/iOS nyata tetap manual, WebKit bukan pengganti.
 

@@ -548,15 +548,15 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		}
 		return renderTempl(c, pages.Dashboard(data))
 	})
-	app.Get("/siswa", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
-		data := pages.SiswaData{}
+	app.Get("/students", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
+		data := pages.StudentsData{}
 		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
 			return authRedirectOrForbidden(c, err)
 		}
 		if d.Users == nil || d.Organizations == nil {
 			data.ErrorMessage = "Daftar siswa belum tersedia."
-			return renderTempl(c, pages.Siswa(data))
+			return renderTempl(c, pages.Students(data))
 		}
 		users, err := d.Users.List(tctx)
 		if err != nil {
@@ -565,7 +565,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			names := make(map[string]string, len(users))
 			for _, user := range users {
 				names[user.ID] = user.Name
-				student := pages.SiswaStudent{ID: user.ID, Name: user.Name}
+				student := pages.StudentRow{ID: user.ID, Name: user.Name}
 				if assignment, assignErr := d.Users.ActiveAssignment(tctx, user.ID); assignErr == nil && assignment != nil {
 					student.InstitutionID = assignment.InstitutionID
 				}
@@ -577,7 +577,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 					data.ErrorMessage = "Relasi wali gagal dimuat."
 				}
 				for _, link := range links {
-					data.Guardians = append(data.Guardians, pages.SiswaGuardian{
+					data.Guardians = append(data.Guardians, pages.GuardianRelation{
 						StudentID: link.StudentUserID, Name: names[link.StudentUserID], Relation: link.Relationship,
 					})
 				}
@@ -592,12 +592,12 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 				if institution.DeletedAt != nil {
 					continue
 				}
-				data.Institutions = append(data.Institutions, pages.SiswaInstitution{
+				data.Institutions = append(data.Institutions, pages.InstitutionOption{
 					ID: institution.ID, Name: institution.Name, EducationLevel: institution.EducationLevel,
 				})
 			}
 		}
-		return renderTempl(c, pages.Siswa(data))
+		return renderTempl(c, pages.Students(data))
 	})
 	app.Get("/institutions", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		tctx, _, err := resolveSessionTenant(c, d, secureCookies)
@@ -1693,7 +1693,7 @@ func attendancePageData(tctx context.Context, d *api.Deps, institutionID, date s
 			if institution.DeletedAt != nil {
 				continue
 			}
-			data.Institutions = append(data.Institutions, pages.SiswaInstitution{
+			data.Institutions = append(data.Institutions, pages.InstitutionOption{
 				ID: institution.ID, Name: institution.Name, EducationLevel: institution.EducationLevel,
 			})
 		}

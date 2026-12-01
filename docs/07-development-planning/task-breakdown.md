@@ -264,7 +264,7 @@ Risk: LOW.
 Parent: EPIC-11/FEAT-006 · Ref: SCR-01–03, F-4.6–4.12, AC-01-01-01/02, PL-028 · Type: FRONTEND · Fungsi: Frontend · Prio: P0 · SP: 5 MEDIUM · Deps: TASK-026, TASK-027, TASK-028, TASK-021, TASK-047, TASK-053 · Blocker: —
 Objective: Realisasi dashboard yayasan (`SCR-02`) dan daftar siswa/relasi wali (`SCR-03`) dengan data Postgres nyata.
 Implementation: ringkasan agregat nyata dari Postgres + tabel lembaga (`SCR-02`); daftar siswa aktif, filter lembaga & relasi wali lintas lembaga (`SCR-03`, tanpa NIK/KK mentah); status teks+ikon; tabel berubah menjadi kartu di ≤640 px.
-Output: `pages/siswa.templ`, update `pages/dashboard.templ`, rute & test.
+Output: `pages/students.templ`, update `pages/dashboard.templ`, rute & test.
 AC: tabel → kartu di ≤640 px; 0 angka palsu/placeholder; 1 `h1` per halaman; lulus WCAG 2.1 AA.
 Risk: MEDIUM.
 

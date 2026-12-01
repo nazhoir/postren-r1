@@ -33,9 +33,9 @@ type DashboardData struct {
 	ErrorMessage       string
 }
 
-// SiswaStudent is one student row. NIK and KK stay raw only until this package
+// StudentRow is one student record. NIK and KK stay raw only until this package
 // masks them at render time.
-type SiswaStudent struct {
+type StudentRow struct {
 	ID            string
 	Name          string
 	NIK           string
@@ -43,25 +43,25 @@ type SiswaStudent struct {
 	InstitutionID string
 }
 
-// SiswaGuardian is one guardian relation for a student.
-type SiswaGuardian struct {
+// GuardianRelation is one guardian link for a student.
+type GuardianRelation struct {
 	StudentID string
 	Name      string
 	Relation  string
 }
 
-// SiswaInstitution is one filter option and display label.
-type SiswaInstitution struct {
+// InstitutionOption is one filter option and display label.
+type InstitutionOption struct {
 	ID             string
 	Name           string
 	EducationLevel string
 }
 
-// SiswaData carries the list and its current load state.
-type SiswaData struct {
-	Students     []SiswaStudent
-	Guardians    []SiswaGuardian
-	Institutions []SiswaInstitution
+// StudentsData carries the list and its current load state.
+type StudentsData struct {
+	Students     []StudentRow
+	Guardians    []GuardianRelation
+	Institutions []InstitutionOption
 	Teams        []sidebarblock.Team
 	Loading      bool
 	ErrorMessage string
@@ -82,7 +82,7 @@ func maskIdentifier(value string) string {
 	return "•••• •••• •••• " + digits[len(digits)-4:]
 }
 
-func guardiansFor(studentID string, guardians []SiswaGuardian) string {
+func guardiansFor(studentID string, guardians []GuardianRelation) string {
 	var parts []string
 	for _, guardian := range guardians {
 		if guardian.StudentID != studentID {
@@ -100,7 +100,7 @@ func guardiansFor(studentID string, guardians []SiswaGuardian) string {
 	return strings.Join(parts, "; ")
 }
 
-func institutionName(id string, institutions []SiswaInstitution) string {
+func institutionName(id string, institutions []InstitutionOption) string {
 	for _, institution := range institutions {
 		if institution.ID == id {
 			return institution.Name
@@ -211,7 +211,7 @@ type AttendanceStudent struct {
 
 type AttendanceData struct {
 	Students      []AttendanceStudent
-	Institutions  []SiswaInstitution
+	Institutions  []InstitutionOption
 	Teams         []sidebarblock.Team
 	Date          string
 	InstitutionID string

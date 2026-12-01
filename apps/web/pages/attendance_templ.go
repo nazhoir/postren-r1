@@ -118,7 +118,7 @@ func Attendance(data AttendanceData) templ.Component {
 							return templ_7745c5c3_Err
 						}
 					} else if len(data.Students) == 0 {
-						templ_7745c5c3_Err = emptyNotice("attendance-empty", "Belum ada siswa pada lembaga ini.", "Pilih lembaga lain atau tambahkan siswa melalui Data Siswa.", "/siswa", "Buka Data Siswa").Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = emptyNotice("attendance-empty", "Belum ada siswa pada lembaga ini.", "Pilih lembaga lain atau tambahkan siswa melalui Data Siswa.", "/students", "Buka Data Siswa").Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}

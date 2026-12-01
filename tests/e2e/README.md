@@ -9,11 +9,11 @@ Skeleton ini menguji alur kritis R1 pada **aplikasi `templ` live**, bukan 12 pro
 
 ## Rute yang tersedia di R1
 
-`/login`, `/claim`, `/change-password`, `/dashboard`, `/siswa`, `/institutions`, `/staff`,
+`/login`, `/claim`, `/change-password`, `/dashboard`, `/students`, `/institutions`, `/staff`,
 `/settings/privacy`, `/attendance`, `/app/tenant-switch`, `/healthz`, `/readyz`,
 `/app/api-tokens`, `/api/v1/*`.
 
-Rute `/students` tidak ada, memakai `/siswa`. Tidak ada spec yang di-skip karena rute belum tersedia.
+Rute `/siswa` sudah dihapus; daftar siswa memakai `/students`. Tidak ada alias atau redirect untuk rute lama.
 Satu-satunya `test.skip` di suite berada di `helpers.ts` dan hanya aktif bila kredensial lingkungan belum diset.
 
 ## Prasyarat
@@ -75,7 +75,7 @@ pengujian Safari iOS/macOS tetap manual sesuai `uat-plan.md` §3 dan `DESIGN.md`
 |---|---|---|---|
 | `auth.spec.ts` | `/claim` → `/login` → `/change-password` → login ulang → `/dashboard`; login NIY | UAT-STF-01, SCR-01 | aktif |
 | `context.spec.ts` | switcher konteks di `/dashboard` | UAT-ADM-01 | aktif |
-| `students.spec.ts` | daftar siswa + relasi wali di `/siswa` | UAT-STF-02, SCR-03 | aktif |
+| `students.spec.ts` | daftar siswa + relasi wali di `/students` | UAT-STF-02, SCR-03 | aktif |
 | `context.spec.ts` | `/institutions` + `/staff`, lembaga, jabatan, tahun ajaran aktif | UAT-ADM-02 | aktif |
 | `privacy.spec.ts` | `/settings/privacy`, privacy notice, consent opsional, audit | UAT-ADM-04 | aktif, **FAIL pada dialog** |
 | `attendance.spec.ts` | `/attendance`, filter lembaga, tanggal, hadir, duplikat | UAT-GRU-02 | aktif |
@@ -112,7 +112,7 @@ dengan `role="alert"` dan `aria-live="polite"`.
 
 ## Kontrak `data-testid` yang dipakai
 
-Rute: `/login`, `/claim`, `/change-password`, `/dashboard`, `/siswa`, `/institutions`,
+Rute: `/login`, `/claim`, `/change-password`, `/dashboard`, `/students`, `/institutions`,
 `/staff`, `/settings/privacy`, `/attendance`.
 
 - Login (`login_form.templ`): `login-niy`, `login-password`, `login-submit`.
@@ -123,7 +123,7 @@ Rute: `/login`, `/claim`, `/change-password`, `/dashboard`, `/siswa`, `/institut
   `password-change-submit`.
 - Dashboard (`dashboard.templ`, `team_switcher.templ`): `dashboard`, `dashboard-metric`,
   `dashboard-empty`, `team-switcher`, `team-switcher-option`.
-- Siswa (`siswa.templ`): `student-list`, `student-row`, `student-card`, `student-empty`,
+- Students (`students.templ`): `student-list`, `student-row`, `student-card`, `student-empty`,
   `student-institution-filter`, `student-guardian`, `guardian-relation`, `guardian-empty`.
 - Lembaga (`institutions.templ`): `institution-list`, `institution-create`, `institution-name`,
   `institution-submit`, `institution-saved`, `position-list`, `position-create`, `position-name`,

@@ -5,7 +5,7 @@ import { login } from './helpers';
 // SCR-03: at 375 px the table becomes cards; both renderings are accepted.
 test('UAT-STF-02: daftar siswa dan relasi wali (SCR-03)', async ({ page }) => {
   await login(page);
-  await page.goto('/siswa');
+  await page.goto('/students');
   const list = page.getByTestId('student-list');
   await expect(list).toBeVisible();
 

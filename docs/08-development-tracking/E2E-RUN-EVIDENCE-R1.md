@@ -144,3 +144,7 @@ Akun uji MFA (`E2E_MFA_NIY`) wajib di-reset sebelum tiap project (`two_fa_enable
 - UAT dengan yayasan pilot nyata (`BL-006`) belum dijalankan.
 - Bukti ini adalah hasil yang dijalankan pada sesi pengembangan, bukan hasil GitHub Actions. Workflow E2E belum tersedia sebagai required check.
 - Data uji yang dibuat (lembaga, jabatan, tahun ajaran, absensi) menumpuk di database dev lokal dan tidak dibersihkan otomatis.
+
+## Addendum — perubahan rute `/siswa` menjadi `/students`
+
+Sesuai `D-071`, rute daftar siswa diubah menjadi `/students` tanpa alias atau redirect. Entri historical di atas masih memakai `/siswa` dan sengaja tidak ditulis ulang—pada saat itu itulah rute yang berlaku. Seluruh contoh perintah dan daftar rute terkini memakai `/students`; spec `students.spec.ts` dan `responsive.spec.ts` sudah mengikuti rute baru. Setelah perubahan ini, suite dijalankan ulang dengan server yang sudah memakai kode baru: `GET /students` → 200 dan `GET /siswa` → 404. Hasil `--workers=1 --retries=0`: chromium `10 passed, 1 skipped (24.0s)`, webkit `10 passed, 1 skipped (28.0s)`, firefox `10 passed, 1 skipped (39.9s)`, msedge `10 passed, 1 skipped (48.1s)`—semua exit 0.

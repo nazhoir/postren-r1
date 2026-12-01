@@ -8,14 +8,14 @@ Status: **LATIHAN LOKAL DENGAN DATA FAKER — BUKAN UAT SAH**. Identitas yayasan
 |---|---|---|---|---|---|---|
 | `UAT-ADM-01` | Admin Yayasan | Login, konteks yayasan, isolasi tenant | `/login`, `/dashboard` | Dashboard menampilkan metrik dari Postgres, tidak ada angka placeholder, akses lintas tenant ditolak dengan `request_id` | screenshot dashboard, `request_id` penolakan | `BLOCKED` — faker, bukan peserta nyata |
 | `UAT-ADM-02` | Admin Yayasan | Multi lembaga, struktur akademik, RBAC | `/dashboard` | 2 tahun ajaran aktif ditolak, `deny-overrides` dan urutan cakupan berlaku | screenshot error per field, log audit | `BLOCKED` — faker |
-| `UAT-ADM-03` | Admin Yayasan | Data orang, NIY otomatis, kode aktivasi | `/siswa` | NIY unik, duplikat NIK ditolak, NIK dan KK tersamar, kode aktivasi terkirim | screenshot daftar orang, log audit | `BLOCKED` — faker |
+| `UAT-ADM-03` | Admin Yayasan | Data orang, NIY otomatis, kode aktivasi | `/students` | NIY unik, duplikat NIK ditolak, NIK dan KK tersamar, kode aktivasi terkirim | screenshot daftar orang, log audit | `BLOCKED` — faker |
 | `UAT-ADM-04` | Admin Yayasan | UU PDP dan audit log | `/dashboard`, halaman privasi | `Tolak` menghentikan pemrosesan opsional, ekspor bebas NIK mentah, anonimisasi tercatat | bukti ekspor, entri audit | `BLOCKED` — faker |
 | `UAT-STF-01` | Staf / TU | Klaim akun dan ganti password pertama | `/claim`, `/login`, `/change-password` | Klaim pertama sukses, klaim ulang ditolak generik, 5 gagal memicu lockout 15 menit | screenshot klaim, log audit, bukti lockout | `BLOCKED` — faker |
-| `UAT-STF-02` | Staf / TU | Daftar siswa, relasi wali, responsif | `/siswa` | ≤640 px berubah ke kartu tanpa scroll horizontal, riwayat lama tidak ditimpa, 1 wali beberapa anak lintas lembaga | screenshot 375 px dan 1440 px | `BLOCKED` — faker |
+| `UAT-STF-02` | Staf / TU | Daftar siswa, relasi wali, responsif | `/students` | ≤640 px berubah ke kartu tanpa scroll horizontal, riwayat lama tidak ditimpa, 1 wali beberapa anak lintas lembaga | screenshot 375 px dan 1440 px | `BLOCKED` — faker |
 | `UAT-STF-03` | Staf / TU | PPDB publik, pembayaran manual dan tunai | rute PPDB publik | Tanpa consent atau Turnstile ditolak, cek status gagal bila DOB salah, pembayaran append-only | screenshot form, `request_id`, bukti ledger | `BLOCKED` — faker |
 | `UAT-GRU-01` | Guru | Navigasi role aware dan Sheet mobile | `/dashboard` | Menu Admin tidak muncul, tanpa bottom navigation, tombol Menu ≥44 px, Escape menutup Sheet | screenshot mobile, rekaman keyboard | `BLOCKED` — faker |
 | `UAT-GRU-02` | Guru | Absensi multi lembaga dan state UI | rute absensi | Absensi per lembaga dan hari, duplikat ditolak dengan `role="alert"`, state empty, loading, error konsisten | screenshot tiap state | `BLOCKED` — faker |
-| `UAT-WLI-01` | Wali | Data anak lintas lembaga, self scope | `/siswa` | Hanya anak sendiri tampil, halaman admin menghasilkan 403 tanpa kebocoran data | screenshot, `request_id` 403 | `BLOCKED` — faker |
+| `UAT-WLI-01` | Wali | Data anak lintas lembaga, self scope | `/students` | Hanya anak sendiri tampil, halaman admin menghasilkan 403 tanpa kebocoran data | screenshot, `request_id` 403 | `BLOCKED` — faker |
 | `UAT-WLI-02` | Wali | Mobile, zoom 200%, privasi | seluruh layar wali | 0 horizontal overflow, target ≥44 px, kontras WCAG 2.1 AA di mode terang dan gelap | screenshot 200% zoom, dua tema | `BLOCKED` — faker |
 
 ## 2. Area teknis otomatis, 8 kelompok
@@ -42,7 +42,7 @@ Bukti lokal: `docs/08-development-tracking/E2E-RUN-EVIDENCE-R1.md`, `docs/techni
 | Login NIY dan password | `UAT-ADM-01`, `UAT-STF-01` | butir 2, 3 | IN REVIEW | `/login` memakai `LoginWithMFA`; MFA untuk `platform_admin` |
 | Klaim akun dan ganti password pertama | `UAT-STF-01` | butir 2 | IN REVIEW | `ClaimService`, kode aktivasi jadi password sementara |
 | Dashboard SCR-02 data nyata | `UAT-ADM-01` | butir 1 | IN REVIEW | Angka dari Postgres, tanpa placeholder |
-| Daftar siswa dan relasi wali SCR-03 | `UAT-STF-02`, `UAT-WLI-01` | butir 6 | IN REVIEW | `/siswa`, NIK dan KK tersamar |
+| Daftar siswa dan relasi wali SCR-03 | `UAT-STF-02`, `UAT-WLI-01` | butir 6 | IN REVIEW | `/students`, NIK dan KK tersamar |
 | Konteks dan isolasi tenant | `UAT-ADM-01`, `UAT-WLI-01` | butir 6 | IN REVIEW | Isolasi terverifikasi lokal |
 | RBAC dan `position_permission` | `UAT-ADM-02`, `UAT-GRU-01` | butir 1, 6 | IN REVIEW | Menu role aware; rute admin platform ber-guard peran |
 | Struktur akademik multi lembaga | `UAT-ADM-02`, `UAT-GRU-02` | butir 1 | IN REVIEW | Tahun ajaran aktif, rombel, mapel, jurusan |
