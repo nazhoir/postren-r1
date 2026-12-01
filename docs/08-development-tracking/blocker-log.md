@@ -17,3 +17,21 @@ Terakhir diperbarui: 30 November 2026 (Rekonsiliasi R1)
 > **Aturan**: Task dengan blocker berstatus `OPEN` atau `REOPENED` tidak boleh dinyatakan `DONE` sebelum resolusi terverifikasi dengan bukti nyata.
 
 > **Catatan Vercel (30 Nov 2026)**: Project lama `app-postren` belum dihapus dan tetap menjadi catatan PO, dilacak di `TASK-052`. Ini bukan blocker untuk merge kode: PR #1–#10 sudah MERGED dengan CI `develop` 4/4 job SUCCESS dan branch protection aktif. Penghapusan menunggu konfirmasi PO terpisah. `BL-003` tetap `RESOLVED` dan `BL-006` tetap `REOPENED`.
+
+## Data yang harus diisi (1 Desember 2026)
+
+Daftar ini sengaja dikosongkan. Nilainya harus berasal dari PO/DevOps dan disimpan di secret store—bukan dari contoh, fakta lokal, atau dokumentasi pilot faker.
+
+**BL-004 — staging/produksi**
+- SMTP: host, port, user, password, alamat `From`, mode TLS.
+- Cloudflare Turnstile: `site key` dan `secret key` untuk domain staging.
+- Object storage (S3/R2): endpoint, bucket, region, `access key`, `secret key`, dan apakah memakai `path-style`.
+- Domain staging yang dipakai untuk redirect/callback/webhook.
+
+**BL-006 — pilot nyata**
+- Nama yayasan, nomor legal/akta, dan bukti konfirmasi tertulis (email atau pesan dari sponsor/PO).
+- 1–2 lembaga: nama, jenis, jenjang, dan kota.
+- 6 peserta nyata yang mencakup keempat persona (`Admin Yayasan`, `Staf/TU`, `Guru`, `Wali`): nama, identifier yang disepakati, peran, dan kontak.
+- Tanggal pelaksanaan UAT dan penandatangan keputusan Go/No-Go.
+
+Data faker di `pilot-profile.md` dan `personas-and-participants.md` hanya untuk latihan lokal; tidak bisa menggantikan daftar di atas dan tidak menutup `BL-006`.
