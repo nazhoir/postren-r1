@@ -19,7 +19,7 @@ Sesuai **`SRS-NFR-016` (Fail-Fast Startup)**, saat `APP_ENV=staging` atau `APP_E
 | `PORT` | Ya | `8090` | Port bind internal Fiber v3 di belakang Caddy (1–65535) |
 | `APP_DOMAIN` | Ya | `postren.id` | Domain akar yang dipakai `docker/caddy/Caddyfile` untuk sertifikat dan wildcard `*.{domain}` |
 | `ACME_EMAIL` | Ya | `ops@postren.id` | Kontak ACME untuk Let's Encrypt/ZeroSSL di `compose.prod.yml` |
-| `TRUSTED_PROXY_CIDR` | **Belum diimplementasikan** | `172.18.0.0/16` | Aplikasi belum mengonfigurasi trusted proxy; `c.IP()` memakai alamat koneksi langsung. Di belakang Caddy, rate-limit per-IP bersifat global sampai ini diimplementasikan (`D-069` hanya untuk staging lokal) |
+| `TRUSTED_PROXY_CIDR` | Ya (jika di belakang proxy) | `172.18.0.0/16` | Allowlist CIDR proxy yang dipercaya; saat diisi, `c.IP()` memakai `X-Forwarded-For` hanya dari peer tersebut. Tanpa nilai, header diabaikan (`D-069`: staging lokal tidak memakai proxy) |
 | `DATABASE_URL` | Ya | `postgres://postren_app:...@postgres:5432/postren?sslmode=disable` | Pool utama aplikasi (role `postren_app`, non-superuser, tunduk RLS `FORCE`) |
 | `PLATFORM_DATABASE_URL` | Ya | `postgres://postren_platform_admin:...@postgres:5432/postren?sslmode=disable` | Pool terpisah Super Admin Platform (`BYPASSRLS`, diaudit — ADR-019) |
 | `SESSION_SECRET` | Ya (≥ 32 byte hex/base64) | `openssl rand -hex 32` | Penandatanganan CSRF & sesi web (`session.token` disimpan SHA-256) |
