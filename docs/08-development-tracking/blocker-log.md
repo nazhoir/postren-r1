@@ -36,3 +36,5 @@ Daftar ini sengaja dikosongkan. Nilainya harus berasal dari PO/DevOps dan disimp
 - Tanggal pelaksanaan UAT dan penandatangan keputusan Go/No-Go.
 
 Data faker di `pilot-profile.md` dan `personas-and-participants.md` hanya untuk latihan lokal; tidak bisa menggantikan daftar di atas dan tidak menutup `BL-006`.
+
+> **Keputusan 1 Desember 2026 (`D-067`–`D-070`)**: PO menetapkan staging = stack development lokal dengan kredensial development, data pilot faker berlabel untuk latihan, tanpa reverse proxy, dan approval/Go-No-Go diserahkan bebas. Ini **tidak** menutup `BL-004` untuk cakupan produksi dan **tidak** menutup `BL-006` untuk pilot nyata. Rincian di `docs/project-management/decision-log.md` §3.
