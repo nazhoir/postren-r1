@@ -133,6 +133,20 @@ PIC / due date   :
 4. Uji beban `k6` (200 CCU / 50 RPS / API p95 < 300 ms) dan drill backup/restore (`pg_dump` terenkripsi ke S3/R2, RPO ≤24 jam) berhasil pada `staging`.
 5. Branch protection aktif dan prosedur rollback rilis terverifikasi (`Q12`).
 
+### Penilaian cakupan lokal — 1 Desember 2026
+
+Berdasarkan `D-067`–`D-071`, lingkungan "staging" untuk latihan R1 adalah stack development lokal dengan kredensial development dan data faker berlabel. Penilaian di bawah **hanya** untuk cakupan itu.
+
+| Kriteria | Status lokal | Bukti |
+|---|---|---|
+| 1. Yayasan pilot nyata + skenario UAT nyata | **NO-GO** | `BL-006` tetap `REOPENED`; paket pilot adalah faker berlabel, bukan bukti komitmen |
+| 2. 0 defect `BLOCKER`/`HIGH` OPEN | **PASS (lokal)** | 9/9 temuan CRITICAL/HIGH di `threat-model.md` v1.6 terverifikasi di mesin pengembangan; tidak ada defect produk OPEN yang tercatat |
+| 3. Otomatisasi hijau | **PARTIAL** | CI 4/4 SUCCESS pada PR #1–#95; `go build/vet/test`, `check:contract`, `check:a11y` exit 0; E2E 4 browser `10 passed, 1 skipped` dengan `--workers=1 --retries=0`, tetapi E2E belum required check CI |
+| 4. Beban + backup/restore | **PARTIAL** | k6 50 RPS / p95 1,27 ms lokal; drill dump/restore lokal dengan jumlah baris identik; backup terenkripsi S3/R2 dan RPO ≤24 jam belum |
+| 5. Branch protection + rollback | **PASS** | Branch protection aktif di `main`/`develop` (4 required check); SOP `release-rollback.md` tersedia |
+
+**Rekomendasi:** `GO` untuk **latihan lokal/faker** saja; `NO-GO` untuk Go-Live produksi sampai `BL-004` dan `BL-006` ditutup dengan bukti nyata. Ini bukan keputusan manusia dan bukan tanda tangan—tabel sign-off di bawah sengaja tetap `[TBD]`.
+
 ### Tabel Sign-Off Go / No-Go
 
 | Peran | Nama | Keputusan (`GO` / `NO-GO` / `CONDITIONAL`) | Tanggal | Catatan / Tanda Tangan |
