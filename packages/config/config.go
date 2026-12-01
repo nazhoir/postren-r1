@@ -27,6 +27,7 @@ type Config struct {
 	AppEnv              string
 	Development         bool
 	ShutdownTimeout     time.Duration
+	TrustedProxyCIDR    string
 
 	SMTPHost     string
 	SMTPPort     string
@@ -144,6 +145,7 @@ func Load() (Config, error) {
 		AppEnv:              appEnv,
 		Development:         isDevelopment(),
 		ShutdownTimeout:     10 * time.Second,
+		TrustedProxyCIDR:    os.Getenv("TRUSTED_PROXY_CIDR"),
 		SMTPHost:            os.Getenv("SMTP_HOST"),
 		SMTPPort:            os.Getenv("SMTP_PORT"),
 		SMTPUser:            os.Getenv("SMTP_USER"),
