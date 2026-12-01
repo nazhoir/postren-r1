@@ -97,3 +97,12 @@ Keputusan operasional dari `docs/07-development-planning/planning-decision-log.m
 | PL-047 | **Nomor dilewati (reserved)** | RESERVED | Tidak dipakai saat sesi 29 Nov 2026; dicatat eksplisit agar tidak ada celah diam-diam |
 | PL-048 | Penerima webhook R1 via `WEBHOOK_URL`; `503 NOT_CONFIGURED` bila kosong | CONFIRMED | `000008_webhook_subscription` |
 | PL-049 | Secret webhook per tenant via `WEBHOOK_MASTER_SECRET` + `key_version` + rotasi & grace period 5 menit | CONFIRMED | `000009_webhook_key_version`; diselaraskan ke 18 operasi SSOT (`D-060`) |
+
+## 3. Keputusan pasca-checkpoint (1 Desember 2026)
+
+| ID | Keputusan | Status | Dampak & batas |
+|---|---|---|---|
+| D-067 | Lingkungan "staging" R1 = stack **development lokal**; kredensial development lokal dipakai | CONFIRMED (PO, 1 Des 2026) | Tidak ada verifikasi staging/produksi nyata. Semua bukti tetap berlabel "mesin pengembangan". `BL-004` tidak ditutup untuk cakupan produksi. |
+| D-068 | Data pilot untuk latihan UAT lokal memakai **faker berlabel** | CONFIRMED (PO, 1 Des 2026) | `BL-006` tetap `REOPENED` untuk yayasan dan 6 peserta nyata. Tidak boleh ada klaim UAT pilot sah atau tanda tangan atas nama persona. |
+| D-069 | Staging lokal **tidak** berada di belakang reverse proxy | CONFIRMED (PO, 1 Des 2026) | `c.IP()` langsung alamat klien; rate-limit login per-IP valid. Topologi VPS/Caddy produksi tetap memerlukan tinjauan trusted proxy terpisah. |
+| D-070 | Keputusan Go/No-Go dan approval PR diserahkan bebas (admin override) | CONFIRMED (PO, 1 Des 2026) | Merge tetap memakai admin override. Keputusan yang diambil hanya berlaku untuk cakupan lokal/faker, bukan produksi. |

@@ -67,3 +67,19 @@ Jadi bukti yang bisa diulang di sesi ini hanya `build`, `vet`, `test`, `imports`
 - UAT persona pada `uat-plan.md` belum dijalankan.
 - Backup terenkripsi S3/R2 dan staging produksi belum diverifikasi.
 - Tabel Go/No-Go belum ditandatangani.
+
+## 5. Staging lokal sesuai keputusan 1 Desember 2026
+
+PO menetapkan lingkungan "staging" R1 = stack development lokal, memakai kredensial development, data pilot faker berlabel, tanpa reverse proxy, dengan approval/Go-No-Go diserahkan bebas (`D-067`–`D-070` di `decision-log.md`).
+
+Verifikasi yang dijalankan setelah keputusan:
+
+```
+docker ps  → postren-db-1 / postren-mailpit-1 / postren-minio-1: Up (healthy)
+GET /healthz → 200
+GET /readyz  → 200 {"status":"ready","db_pool":{"open":5,"idle":5,"in_use":0}}
+npx playwright test --project=chromium --workers=1 --retries=0 \
+  --grep 'SCR-01: login|UAT-STF-02' → 2 passed (8.3s), exit 0
+```
+
+Batas tetap: ini bukti mesin pengembangan yang **ditetapkan** sebagai staging, bukan staging/produksi nyata. `BL-004` tetap `OPEN` untuk cakupan produksi dan `BL-006` tetap `REOPENED` untuk pilot nyata. Tidak ada tanda tangan atau persona faker yang dijadikan bukti komitmen.
