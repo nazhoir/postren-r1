@@ -44,3 +44,16 @@ Status: **CHECKPOINT**. Dokumen ini membekukan keadaan repo pada akhir sesi kerj
 3. **Item yang menunggu kamu**: isi `BL-004` (kredensial staging) dan `BL-006` (yayasan + peserta nyata), lalu UAT Go/No-Go dan Safari/iOS manual.
 
 Checkpoint ini tidak mengubah status task dan tidak menandatangani dokumen atas nama siapa pun.
+
+## Addendum — 1 Desember 2026
+
+Bagian di atas tetap menjadi catatan historis akhir sesi 30 November. Posisi dan rekomendasi di bawah ini menggantikannya setelah pekerjaan pasca-checkpoint selesai.
+
+- `main` dan `develop` sejajar di `0ae35cd` (`Merge pull request #75`). Working tree bersih.
+- PR #51–#75 MERGED; CI 4/4 SUCCESS pada seluruh PR integrasi #53–#75 (admin override; approval manusia masih belum terpakai).
+- `go build ./...`, `go vet ./...`, `go test ./...`, `task check:contract`, dan `task check:a11y` exit 0.
+- Rekomendasi 1 dan 2 di atas sudah terselesaikan: TASK-033 coverage `domain` 96,6% / `application` 81,3% (> target 80%), dan hook audit sudah dipindah ke layer service (`CH-EXEC-085`/`086`).
+- Pekerjaan lain yang masuk `main`: TASK-007 test integrasi Postgres, TASK-013 `position_permission` + enforcement, TASK-030 tenant switch + membership check, TASK-053 a11y Q13, TASK-018 idempotensi persisten + perbaikan bug tanggal, grant RBAC pada seed, dan perbaikan race navigasi login E2E. Rincian di `CH-EXEC-087`–`CH-EXEC-090`.
+- E2E lokal: keempat project (`chromium`, `firefox`, `webkit`, `msedge`) masing-masing `10 passed, 1 skipped, exit 0` dengan `--workers=1 --retries=0`. Lihat `E2E-RUN-EVIDENCE-R1.md`.
+
+Blocker `BL-004`, `BL-006`, pengujian Safari/iOS asli, dan keputusan Go/No-Go manusia tetap terbuka. Addendum ini tidak menaikkan status task ke `DONE` dan tidak menandatangani dokumen atas nama siapa pun.
