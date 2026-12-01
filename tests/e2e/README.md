@@ -76,6 +76,8 @@ pengujian Safari iOS/macOS tetap manual sesuai `uat-plan.md` §3 dan `DESIGN.md`
 | `auth.spec.ts` | `/claim` → `/login` → `/change-password` → login ulang → `/dashboard`; login NIY | UAT-STF-01, SCR-01 | aktif |
 | `context.spec.ts` | switcher konteks di `/dashboard` | UAT-ADM-01 | aktif |
 | `students.spec.ts` | daftar siswa + relasi wali di `/students` | UAT-STF-02, SCR-03 | aktif |
+| `major.spec.ts` | buat jurusan & daftarkan siswa di `/institutions` | UAT-ADM-02b (TASK-017) | aktif |
+| `family.spec.ts` | relasi wali + flag darurat/penanggung biaya di `/students` | UAT-STF-02b (TASK-047) | aktif |
 | `context.spec.ts` | `/institutions` + `/staff`, lembaga, jabatan, tahun ajaran aktif | UAT-ADM-02 | aktif |
 | `privacy.spec.ts` | `/settings/privacy`, privacy notice, consent opsional, audit | UAT-ADM-04 | aktif, **FAIL pada dialog** |
 | `attendance.spec.ts` | `/attendance`, filter lembaga, tanggal, hadir, duplikat | UAT-GRU-02 | aktif |
