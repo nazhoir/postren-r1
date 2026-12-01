@@ -27,6 +27,7 @@ Daftar ini sengaja dikosongkan. Nilainya harus berasal dari PO/DevOps dan disimp
 - Cloudflare Turnstile: `site key` dan `secret key` untuk domain staging.
 - Object storage (S3/R2): endpoint, bucket, region, `access key`, `secret key`, dan apakah memakai `path-style`.
 - Domain staging yang dipakai untuk redirect/callback/webhook.
+- Apakah staging berada di belakang reverse proxy (mis. Vercel). Aplikasi belum mengonfigurasi `ProxyHeader`/trusted proxy, sehingga `c.IP()` memakai alamat proxy dan batas login per-IP dapat menjadi global. Konfirmasi topologi agar rate-limit tidak bisa dikunci oleh satu klien.
 
 **BL-006 — pilot nyata**
 - Nama yayasan, nomor legal/akta, dan bukti konfirmasi tertulis (email atau pesan dari sponsor/PO).
