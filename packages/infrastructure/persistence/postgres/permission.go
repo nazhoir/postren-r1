@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -134,9 +135,9 @@ func (r *PositionPermissionRepository) ListActiveAssignments(ctx context.Context
 			FROM assignment
 			WHERE user_id = $1
 			  AND deleted_at IS NULL
-			  AND valid_from <= CURRENT_DATE
-			  AND (valid_until IS NULL OR valid_until >= CURRENT_DATE)
-			ORDER BY valid_from DESC, id ASC`, userID)
+			  AND valid_from <= $2::date
+			  AND (valid_until IS NULL OR valid_until >= $2::date)
+			ORDER BY valid_from DESC, id ASC`, userID, time.Now())
 		if err != nil {
 			return err
 		}
