@@ -1,0 +1,24 @@
+# Local staging simulation only. Windows bind mounts expose the server key as
+# 0777, which PostgreSQL rejects. Copy it into the container with 0600 and
+# start the stock entrypoint with the copied certificate paths.
+services:
+  db:
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mkdir -p /tmp/postgres-certs
+        cp /etc/postgres/certs/server.key /tmp/postgres-certs/server.key
+        chown postgres:postgres /tmp/postgres-certs/server.key
+        chmod 600 /tmp/postgres-certs/server.key
+        cp /etc/postgres/certs/server.crt /tmp/postgres-certs/server.crt
+        cp /etc/postgres/certs/ca.crt /tmp/postgres-certs/ca.crt
+        exec /usr/local/bin/docker-entrypoint.sh postgres \
+          -c ssl=on \
+          -c ssl_cert_file=/tmp/postgres-certs/server.crt \
+          -c ssl_key_file=/tmp/postgres-certs/server.key \
+          -c ssl_ca_file=/tmp/postgres-certs/ca.crt \
+          -c ssl_min_protocol_version=TLSv1.2 \
+          -c shared_buffers=1GB \
+          -c effective_cache_size=3GB \
+          -c work_mem=16MB \
+          -c max_connections=100
