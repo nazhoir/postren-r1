@@ -24,7 +24,7 @@ test.describe('R1 responsif 375 px dan zoom 200%', () => {
 
   test('halaman terautentikasi tetap tanpa overflow pada 375 px dan zoom 200%', async ({ page }) => {
     await login(page);
-    for (const path of ['/dashboard', '/siswa']) {
+    for (const path of ['/dashboard', '/students']) {
       await page.goto(path);
       const normal = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,

@@ -53,10 +53,10 @@ var data = struct {
 			},
 		},
 		{
-			Title: "Siswa", URL: "/siswa", Icon: icon.GraduationCap,
+			Title: "Siswa", URL: "/students", Icon: icon.GraduationCap,
 			Roles: []string{domain.RoleStaff, domain.RoleTeacher},
 			Items: []NavMainSubItem{
-				{Title: "Data siswa", URL: "/siswa"},
+				{Title: "Data siswa", URL: "/students"},
 			},
 		},
 		{

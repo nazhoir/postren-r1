@@ -492,7 +492,7 @@ func TestLivePagesFooterOutsideMainAndNoInlineHandlers(t *testing.T) {
 		{"Claim", pages.Claim(pages.ClaimData{})},
 		{"SecuritySettings", pages.SecuritySettings("", "", "")},
 		{"Dashboard", pages.Dashboard(pages.DashboardData{})},
-		{"Siswa", pages.Siswa(pages.SiswaData{})},
+		{"Students", pages.Students(pages.StudentsData{})},
 		{"Institutions", pages.Institutions(pages.InstitutionsData{})},
 		{"Staff", pages.Staff(pages.StaffData{})},
 		{"Privacy", pages.Privacy(pages.PrivacyData{})},
