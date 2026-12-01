@@ -43,7 +43,24 @@ Artinya jumlah `foundation` / `"user"` / `attendance` dan versi migrasi identik 
 
 Batasan: drill ini memakai dump lokal, bukan `pg_dump` terenkripsi ke S3/R2 seperti kriteria produksi. RPO ≤24 jam belum dibuktikan pada staging.
 
-## 3. Kriteria Go-Live yang masih terbuka
+## 3. Quality gate lokal — 1 Desember 2026
+
+Pemeriksaan yang dijalankan ulang pada sesi ini, dengan catatan jujur soal tooling:
+
+| Perintah | Hasil mesin ini | Keterangan |
+|---|---|---|
+| `go build ./...`, `go vet ./...`, `go test ./...` | exit 0 | seluruh paket |
+| `task check:imports` | exit 0 (`ok postren/packages/archcheck`) | domain bebas import terlarang |
+| `task check:contract` | exit 0 | kontrak API sesuai `openapi.yaml` |
+| `task check:a11y` | exit 0 | invarian aksesibilitas |
+| `task check:secrets` | exit 1 | `gitleaks` tidak terpasang lokal; fallback `git grep` menandai 4 DSN sintetis di `*_test.go`. CI menjalankan gitleaks 8.24.3 dan lolos—ini keterbatasan fallback, bukan secret bocor. |
+| `task check:lint` | exit 127 | `golangci-lint` tidak ada di PATH mesin ini; CI menjalankannya dan lolos. |
+| `task check:cover` | exit 2 | `go test -race` butuh cgo; `CGO_ENABLED=0` dan `gcc` tidak tersedia lokal. CI menjalankan `go test -v -race -count=1 -coverprofile=coverage.out ./...`. |
+| `task check:load` | tidak dijalankan | `k6` tidak terpasang setelah restart mesin; hasil 50 RPS di bagian 1 berasal dari run sebelumnya dengan binary di `tmp/`. |
+
+Jadi bukti yang bisa diulang di sesi ini hanya `build`, `vet`, `test`, `imports`, `contract`, dan `a11y`. Empat gate lainnya bergantung pada CI atau binary yang tidak tersedia lokal; jangan dibaca sebagai kegagalan produk.
+
+## 4. Kriteria Go-Live yang masih terbuka
 
 - `BL-006`: yayasan pilot nyata dan peserta 4 persona belum ada.
 - Safari/iOS nyata masih manual; WebKit bukan pengganti.
