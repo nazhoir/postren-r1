@@ -79,7 +79,7 @@ type PrivacyData struct {
 type AttendanceStudent struct { ID, Name, InstitutionID, Status string }
 type AttendanceData struct {
     Students []AttendanceStudent
-    Institutions []SiswaInstitution // existing type in page_data.go
+    Institutions []InstitutionOption // existing type in page_data.go
     Teams []sidebarblock.Team
     Date string
     InstitutionID string
