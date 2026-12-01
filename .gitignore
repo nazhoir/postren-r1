@@ -7,3 +7,7 @@ test-results/
 .env
 !.env.example
 tmp/
+docker/db/certs/*.crt
+docker/db/certs/*.key
+docker/db/certs/*.pem
+.staging.env

@@ -1,0 +1,32 @@
+# Local staging simulation: self-signed/internal TLS for *.localhost.
+# Used by compose.prod.yml when CADDY_CONFIG=./docker/caddy/Caddyfile.local.
+
+{
+	email {$ACME_EMAIL}
+	admin off
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		-Server
+	}
+}
+
+{$APP_DOMAIN}, *.{$APP_DOMAIN} {
+	tls internal
+	import security_headers
+	encode zstd gzip
+
+	reverse_proxy app:8090 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		health_uri /readyz
+		health_interval 15s
+		health_timeout 3s
+	}
+}
