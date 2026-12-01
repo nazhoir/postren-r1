@@ -153,4 +153,20 @@ func TestPositionPermissionRepositoryAndEvaluatorIntegration(t *testing.T) {
 	if err != nil || ok {
 		t.Fatalf("expected deny to override allow, got %v err=%v", ok, err)
 	}
+
+	// Expired assignment must be excluded using the application's local date,
+	// not the DB server's UTC CURRENT_DATE (which can be a day behind).
+	expiredPos, err := testSvc.CreateFoundationPosition(ctxA, foundA.ID, "Expired Position")
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().AddDate(0, 0, -2)
+	yesterday := time.Now().AddDate(0, 0, -1)
+	if err := userSvc.Assign(ctxA, staffView.ID, instA.ID, expiredPos.ID, past, &yesterday); err != nil {
+		t.Fatal(err)
+	}
+	assignments, err = permRepo.ListActiveAssignments(ctxA, staffView.ID)
+	if err != nil || len(assignments) != 2 {
+		t.Fatalf("ListActiveAssignments with expired row = %+v err=%v, want 2 active rows", assignments, err)
+	}
 }
