@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -151,6 +152,10 @@ func TestAPIEndpointsRequireAuthAndPermissions(t *testing.T) {
 		t.Fatalf("teacher POST /api/v1/attendance status = %d, want 201", status)
 	}
 
+	// Unique keys per run: a fixed key can collide with another request in the
+	// same process and make the idempotency middleware shadow the RBAC result.
+	runID := fmt.Sprintf("%d", time.Now().UnixNano())
+
 	// Teacher denied on students (explicit deny), invoices, KPI, webhooks, PPDB decision, payments.
 	deniedCases := []struct {
 		method  string
@@ -166,11 +171,11 @@ func TestAPIEndpointsRequireAuthAndPermissions(t *testing.T) {
 		{http.MethodPost, "/api/v1/ppdb/applications/app-1/decision", `{"decision":"accepted"}`, auth},
 		{http.MethodPost, "/api/v1/payments", `{"invoice_id":"inv-1","amount":1000,"method":"cash"}`, map[string]string{
 			fiber.HeaderAuthorization: "Bearer " + rawToken,
-			"Idempotency-Key":         "idem-key-12345",
+			"Idempotency-Key":         "idem-key-" + runID + "-pay",
 		}},
 		{http.MethodPost, "/api/v1/payments/pay-1/refund", `{"reason":"duplicate"}`, map[string]string{
 			fiber.HeaderAuthorization: "Bearer " + rawToken,
-			"Idempotency-Key":         "idem-key-67890",
+			"Idempotency-Key":         "idem-key-" + runID + "-refund",
 		}},
 	}
 	for _, tc := range deniedCases {
