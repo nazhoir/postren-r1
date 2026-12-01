@@ -68,6 +68,68 @@ func ValidateClaim(code, nik, birthDate string) FieldErrors {
 	return errs
 }
 
+type institutionForm struct {
+	Name           string `validate:"required,max=180"`
+	Type           string `validate:"required"`
+	EducationLevel string `validate:"required"`
+}
+
+type attendanceForm struct {
+	StudentID string `validate:"required"`
+	Date      string `validate:"required"`
+	Status    string `validate:"required"`
+}
+
+// ValidateInstitution applies the shared validator/v10 rules to the R1
+// institution form, so field errors use the same contract as claim and login.
+func ValidateInstitution(name, typ, level string) FieldErrors {
+	errs := FieldErrors{}
+	err := formValidator.Struct(institutionForm{
+		Name: strings.TrimSpace(name), Type: strings.TrimSpace(typ), EducationLevel: strings.TrimSpace(level),
+	})
+	validationErrors, ok := err.(validator.ValidationErrors)
+	if !ok {
+		if err != nil {
+			errs["form"] = "Form lembaga tidak dapat diverifikasi."
+		}
+		return errs
+	}
+	for _, fieldErr := range validationErrors {
+		switch fieldErr.Field() {
+		case "Name":
+			errs["name"] = "Nama lembaga wajib diisi (maksimal 180 karakter)."
+		case "Type":
+			errs["type"] = "Jenis lembaga wajib diisi."
+		case "EducationLevel":
+			errs["education_level"] = "Jenjang pendidikan wajib diisi."
+		}
+	}
+	return errs
+}
+
+// ValidateAttendance applies the shared validator/v10 rules to the attendance
+// form. Date shape is checked here; business rules stay in AttendanceService.
+func ValidateAttendance(studentID, date, status string) FieldErrors {
+	errs := FieldErrors{}
+	validationErrors, ok := formValidator.Struct(attendanceForm{
+		StudentID: strings.TrimSpace(studentID), Date: strings.TrimSpace(date), Status: strings.TrimSpace(status),
+	}).(validator.ValidationErrors)
+	if !ok {
+		return errs
+	}
+	for _, fieldErr := range validationErrors {
+		switch fieldErr.Field() {
+		case "StudentID":
+			errs["student_id"] = "Siswa wajib dipilih."
+		case "Date":
+			errs["date"] = "Tanggal wajib diisi."
+		case "Status":
+			errs["status"] = "Status kehadiran wajib dipilih."
+		}
+	}
+	return errs
+}
+
 // AriaFor returns ARIA attributes for a field with an error.
 func AriaFor(errs FieldErrors, field string) templ.Attributes {
 	if !errs.Has(field) {
