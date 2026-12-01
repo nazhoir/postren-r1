@@ -13,7 +13,7 @@ import (
 	"postren/packages/ui/components/table"
 )
 
-templ Siswa(data SiswaData) {
+templ Students(data StudentsData) {
 	@layouts.Base("Data Siswa dan Wali - Postren") {
 		@sidebar.Provider() {
 			@sidebarblock.AppSidebarWithTeams(domain.RoleStaff, data.Teams)
@@ -60,11 +60,11 @@ templ Siswa(data SiswaData) {
 										}
 									</select>
 								</div>
-								@button.Button(button.Props{ID: "siswa-reset", Type: button.TypeButton, Variant: button.VariantOutline, Class: "min-h-11 max-w-full whitespace-normal"}) {
+								@button.Button(button.Props{ID: "student-reset", Type: button.TypeButton, Variant: button.VariantOutline, Class: "min-h-11 max-w-full whitespace-normal"}) {
 									Atur ulang
 								}
 							</div>
-							<div id="siswa-filter-empty" hidden?={ true } aria-live="polite" data-testid="student-empty" class="hidden flex flex-col items-start gap-3 border border-border bg-card p-6 text-sm">
+							<div id="student-filter-empty" hidden?={ true } aria-live="polite" data-testid="student-empty" class="hidden flex flex-col items-start gap-3 border border-border bg-card p-6 text-sm">
 								@icon.Search(icon.Props{Class: "size-6 text-muted-foreground", Attributes: templ.Attributes{"aria-hidden": "true"}})
 								<p>Tidak ada siswa yang cocok dengan filter ini. Ubah filter atau atur ulang pencarian.</p>
 							</div>
@@ -91,7 +91,7 @@ templ Siswa(data SiswaData) {
 									}
 									@table.Body() {
 										for _, student := range data.Students {
-											@table.Row(table.RowProps{Attributes: templ.Attributes{"data-testid": "student-row", "data-siswa-item": "true", "data-institution-id": student.InstitutionID}}) {
+											@table.Row(table.RowProps{Attributes: templ.Attributes{"data-testid": "student-row", "data-student-item": "true", "data-institution-id": student.InstitutionID}}) {
 												@table.Cell(table.CellProps{Class: "font-medium"}) {
 													{ student.Name }
 												}
@@ -121,7 +121,7 @@ templ Siswa(data SiswaData) {
 							</div>
 							<div class="grid gap-4 sm:hidden">
 								for _, student := range data.Students {
-									@card.Card(card.Props{Attributes: templ.Attributes{"data-testid": "student-card", "data-siswa-item": "true", "data-institution-id": student.InstitutionID}}) {
+									@card.Card(card.Props{Attributes: templ.Attributes{"data-testid": "student-card", "data-student-item": "true", "data-institution-id": student.InstitutionID}}) {
 										@card.Header() {
 											@card.Title() {
 												{ student.Name }
@@ -161,9 +161,9 @@ templ Siswa(data SiswaData) {
 	<script nonce={ templ.GetNonce(ctx) }>
 		(() => {
 			const select = document.getElementById("institution-filter");
-			const reset = document.getElementById("siswa-reset");
-			const empty = document.getElementById("siswa-filter-empty");
-			const items = Array.from(document.querySelectorAll("[data-siswa-item]"));
+			const reset = document.getElementById("student-reset");
+			const empty = document.getElementById("student-filter-empty");
+			const items = Array.from(document.querySelectorAll("[data-student-item]"));
 			if (!select || !reset) return;
 			const apply = () => {
 				const value = select.value;

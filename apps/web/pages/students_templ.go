@@ -22,7 +22,7 @@ import (
 	"postren/packages/ui/components/table"
 )
 
-func Siswa(data SiswaData) templ.Component {
+func Students(data StudentsData) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -149,7 +149,7 @@ func Siswa(data SiswaData) templ.Component {
 								var templ_7745c5c3_Var8 string
 								templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(data.ErrorMessage)
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 38, Col: 28}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 38, Col: 28}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 								if templ_7745c5c3_Err != nil {
@@ -210,7 +210,7 @@ func Siswa(data SiswaData) templ.Component {
 							var templ_7745c5c3_Var9 string
 							templ_7745c5c3_Var9, templ_7745c5c3_Err = templruntime.NewAttributeExpression(institution.ID).Resolve(ctx)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 59, Col: 41}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 59, Col: 41}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var9)
 							if templ_7745c5c3_Err != nil {
@@ -223,7 +223,7 @@ func Siswa(data SiswaData) templ.Component {
 							var templ_7745c5c3_Var10 string
 							templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(institution.Name)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 59, Col: 62}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 59, Col: 62}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 							if templ_7745c5c3_Err != nil {
@@ -256,11 +256,11 @@ func Siswa(data SiswaData) templ.Component {
 							}
 							return nil
 						})
-						templ_7745c5c3_Err = button.Button(button.Props{ID: "siswa-reset", Type: button.TypeButton, Variant: button.VariantOutline, Class: "min-h-11 max-w-full whitespace-normal"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var11), templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = button.Button(button.Props{ID: "student-reset", Type: button.TypeButton, Variant: button.VariantOutline, Class: "min-h-11 max-w-full whitespace-normal"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var11), templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</div><div id=\"siswa-filter-empty\"")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</div><div id=\"student-filter-empty\"")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -480,7 +480,7 @@ func Siswa(data SiswaData) templ.Component {
 											var templ_7745c5c3_Var23 string
 											templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(student.Name)
 											if templ_7745c5c3_Err != nil {
-												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 96, Col: 27}
+												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 96, Col: 27}
 											}
 											_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 											if templ_7745c5c3_Err != nil {
@@ -507,7 +507,7 @@ func Siswa(data SiswaData) templ.Component {
 											var templ_7745c5c3_Var25 string
 											templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(maskIdentifier(student.NIK))
 											if templ_7745c5c3_Err != nil {
-												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 99, Col: 42}
+												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 99, Col: 42}
 											}
 											_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 											if templ_7745c5c3_Err != nil {
@@ -534,7 +534,7 @@ func Siswa(data SiswaData) templ.Component {
 											var templ_7745c5c3_Var27 string
 											templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(maskIdentifier(student.KK))
 											if templ_7745c5c3_Err != nil {
-												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 102, Col: 41}
+												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 102, Col: 41}
 											}
 											_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 											if templ_7745c5c3_Err != nil {
@@ -561,7 +561,7 @@ func Siswa(data SiswaData) templ.Component {
 											var templ_7745c5c3_Var29 string
 											templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(institutionName(student.InstitutionID, data.Institutions))
 											if templ_7745c5c3_Err != nil {
-												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 105, Col: 72}
+												return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 105, Col: 72}
 											}
 											_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 											if templ_7745c5c3_Err != nil {
@@ -598,7 +598,7 @@ func Siswa(data SiswaData) templ.Component {
 												var templ_7745c5c3_Var31 string
 												templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(guardianText)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 111, Col: 64}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 111, Col: 64}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 												if templ_7745c5c3_Err != nil {
@@ -616,7 +616,7 @@ func Siswa(data SiswaData) templ.Component {
 												var templ_7745c5c3_Var32 string
 												templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(guardianText)
 												if templ_7745c5c3_Err != nil {
-													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 113, Col: 67}
+													return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 113, Col: 67}
 												}
 												_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 												if templ_7745c5c3_Err != nil {
@@ -639,7 +639,7 @@ func Siswa(data SiswaData) templ.Component {
 										}
 										return nil
 									})
-									templ_7745c5c3_Err = table.Row(table.RowProps{Attributes: templ.Attributes{"data-testid": "student-row", "data-siswa-item": "true", "data-institution-id": student.InstitutionID}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
+									templ_7745c5c3_Err = table.Row(table.RowProps{Attributes: templ.Attributes{"data-testid": "student-row", "data-student-item": "true", "data-institution-id": student.InstitutionID}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
 									if templ_7745c5c3_Err != nil {
 										return templ_7745c5c3_Err
 									}
@@ -700,7 +700,7 @@ func Siswa(data SiswaData) templ.Component {
 										var templ_7745c5c3_Var36 string
 										templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs(student.Name)
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 127, Col: 26}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 127, Col: 26}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var36))
 										if templ_7745c5c3_Err != nil {
@@ -727,7 +727,7 @@ func Siswa(data SiswaData) templ.Component {
 										var templ_7745c5c3_Var38 string
 										templ_7745c5c3_Var38, templ_7745c5c3_Err = templ.JoinStringErrs(institutionName(student.InstitutionID, data.Institutions))
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 130, Col: 71}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 130, Col: 71}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var38))
 										if templ_7745c5c3_Err != nil {
@@ -764,7 +764,7 @@ func Siswa(data SiswaData) templ.Component {
 									var templ_7745c5c3_Var40 string
 									templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(maskIdentifier(student.NIK))
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 136, Col: 45}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 136, Col: 45}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
 									if templ_7745c5c3_Err != nil {
@@ -777,7 +777,7 @@ func Siswa(data SiswaData) templ.Component {
 									var templ_7745c5c3_Var41 string
 									templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(maskIdentifier(student.KK))
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 138, Col: 44}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 138, Col: 44}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
 									if templ_7745c5c3_Err != nil {
@@ -796,7 +796,7 @@ func Siswa(data SiswaData) templ.Component {
 										var templ_7745c5c3_Var42 string
 										templ_7745c5c3_Var42, templ_7745c5c3_Err = templ.JoinStringErrs(guardianText)
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 143, Col: 64}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 143, Col: 64}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var42))
 										if templ_7745c5c3_Err != nil {
@@ -814,7 +814,7 @@ func Siswa(data SiswaData) templ.Component {
 										var templ_7745c5c3_Var43 string
 										templ_7745c5c3_Var43, templ_7745c5c3_Err = templ.JoinStringErrs(guardianText)
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 145, Col: 67}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 145, Col: 67}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var43))
 										if templ_7745c5c3_Err != nil {
@@ -837,7 +837,7 @@ func Siswa(data SiswaData) templ.Component {
 								}
 								return nil
 							})
-							templ_7745c5c3_Err = card.Card(card.Props{Attributes: templ.Attributes{"data-testid": "student-card", "data-siswa-item": "true", "data-institution-id": student.InstitutionID}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var33), templ_7745c5c3_Buffer)
+							templ_7745c5c3_Err = card.Card(card.Props{Attributes: templ.Attributes{"data-testid": "student-card", "data-student-item": "true", "data-institution-id": student.InstitutionID}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var33), templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}
@@ -849,7 +849,7 @@ func Siswa(data SiswaData) templ.Component {
 						var templ_7745c5c3_Var44 string
 						templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(len(data.Students))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 153, Col: 82}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 153, Col: 82}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
 						if templ_7745c5c3_Err != nil {
@@ -893,13 +893,13 @@ func Siswa(data SiswaData) templ.Component {
 		var templ_7745c5c3_Var45 string
 		templ_7745c5c3_Var45, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.GetNonce(ctx)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/siswa.templ`, Line: 161, Col: 36}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `apps/web/pages/students.templ`, Line: 161, Col: 36}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var45)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "\">\r\n\t\t(() => {\r\n\t\t\tconst select = document.getElementById(\"institution-filter\");\r\n\t\t\tconst reset = document.getElementById(\"siswa-reset\");\r\n\t\t\tconst empty = document.getElementById(\"siswa-filter-empty\");\r\n\t\t\tconst items = Array.from(document.querySelectorAll(\"[data-siswa-item]\"));\r\n\t\t\tif (!select || !reset) return;\r\n\t\t\tconst apply = () => {\r\n\t\t\t\tconst value = select.value;\r\n\t\t\t\tlet visible = 0;\r\n\t\t\t\titems.forEach((item) => {\r\n\t\t\t\t\tconst show = value === \"\" || item.getAttribute(\"data-institution-id\") === value;\r\n\t\t\t\t\titem.hidden = !show;\r\n\t\t\t\t\titem.classList.toggle(\"hidden\", !show);\r\n\t\t\t\t\tif (show) visible++;\r\n\t\t\t\t});\r\n\t\t\t\tif (empty) {\r\n\t\t\t\t\tempty.hidden = visible > 0;\r\n\t\t\t\t\tempty.classList.toggle(\"hidden\", visible > 0);\r\n\t\t\t\t}\r\n\t\t\t};\r\n\t\t\tselect.addEventListener(\"change\", apply);\r\n\t\t\treset.addEventListener(\"click\", () => {\r\n\t\t\t\tselect.value = \"\";\r\n\t\t\t\tapply();\r\n\t\t\t});\r\n\t\t\tapply();\r\n\t\t})();\r\n\t</script>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "\">\r\n\t\t(() => {\r\n\t\t\tconst select = document.getElementById(\"institution-filter\");\r\n\t\t\tconst reset = document.getElementById(\"student-reset\");\r\n\t\t\tconst empty = document.getElementById(\"student-filter-empty\");\r\n\t\t\tconst items = Array.from(document.querySelectorAll(\"[data-student-item]\"));\r\n\t\t\tif (!select || !reset) return;\r\n\t\t\tconst apply = () => {\r\n\t\t\t\tconst value = select.value;\r\n\t\t\t\tlet visible = 0;\r\n\t\t\t\titems.forEach((item) => {\r\n\t\t\t\t\tconst show = value === \"\" || item.getAttribute(\"data-institution-id\") === value;\r\n\t\t\t\t\titem.hidden = !show;\r\n\t\t\t\t\titem.classList.toggle(\"hidden\", !show);\r\n\t\t\t\t\tif (show) visible++;\r\n\t\t\t\t});\r\n\t\t\t\tif (empty) {\r\n\t\t\t\t\tempty.hidden = visible > 0;\r\n\t\t\t\t\tempty.classList.toggle(\"hidden\", visible > 0);\r\n\t\t\t\t}\r\n\t\t\t};\r\n\t\t\tselect.addEventListener(\"change\", apply);\r\n\t\t\treset.addEventListener(\"click\", () => {\r\n\t\t\t\tselect.value = \"\";\r\n\t\t\t\tapply();\r\n\t\t\t});\r\n\t\t\tapply();\r\n\t\t})();\r\n\t</script>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

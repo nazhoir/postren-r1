@@ -38,7 +38,7 @@ templ Attendance(data AttendanceData) {
 						} else if data.ErrorMessage != "" {
 							@emptyNotice("attendance-empty", "Daftar siswa belum tersedia.", "Periksa koneksi lalu muat ulang halaman.", "/attendance", "Muat ulang")
 						} else if len(data.Students) == 0 {
-							@emptyNotice("attendance-empty", "Belum ada siswa pada lembaga ini.", "Pilih lembaga lain atau tambahkan siswa melalui Data Siswa.", "/siswa", "Buka Data Siswa")
+							@emptyNotice("attendance-empty", "Belum ada siswa pada lembaga ini.", "Pilih lembaga lain atau tambahkan siswa melalui Data Siswa.", "/students", "Buka Data Siswa")
 						} else {
 							<form method="post" action="/attendance" data-testid="attendance-form" class="flex flex-col gap-5 border border-border bg-card p-4 sm:p-6">
 								if data.Saved {
