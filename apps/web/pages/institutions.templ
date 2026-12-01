@@ -313,6 +313,64 @@ templ Institutions(data InstitutionsData) {
 										Simpan tahun ajaran
 									}
 								</form>
+								<form method="post" action="/institutions" data-testid="major-create" class="flex flex-col gap-4 sm:flex-row sm:items-end">
+									<input type="hidden" name="form" value="major"/>
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "major-institution"}) {
+											Lembaga
+										}
+										<select id="major-institution" name="institution_id" class="h-11 min-h-11 w-full border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring" required>
+											<option value="">Pilih lembaga</option>
+											for _, institution := range data.Institutions {
+												<option value={ institution.ID }>{ institution.Name }</option>
+											}
+										</select>
+									}
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "major_name"}) {
+											Nama jurusan
+										}
+										@input.Input(input.Props{ID: "major_name", Name: "major_name", Class: "min-h-11", Required: true, Attributes: templ.Attributes{"data-testid": "major-name"}})
+									}
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "major_quota"}) {
+											Kuota (0 = tanpa batas)
+										}
+										@input.Input(input.Props{ID: "major_quota", Name: "quota", Type: "number", Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "major-quota"}})
+									}
+									@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "major-submit"}}) {
+										Simpan jurusan
+									}
+								</form>
+								<form method="post" action="/institutions" data-testid="major-enroll" class="flex flex-col gap-4 sm:flex-row sm:items-end">
+									<input type="hidden" name="form" value="major_enroll"/>
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "enroll-institution"}) {
+											Lembaga
+										}
+										<select id="enroll-institution" name="institution_id" class="h-11 min-h-11 w-full border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring" required>
+											<option value="">Pilih lembaga</option>
+											for _, institution := range data.Institutions {
+												<option value={ institution.ID }>{ institution.Name }</option>
+											}
+										</select>
+									}
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "enroll-student"}) {
+											ID siswa
+										}
+										@input.Input(input.Props{ID: "enroll-student", Name: "student_id", Class: "min-h-11", Required: true, Attributes: templ.Attributes{"data-testid": "major-enroll-student"}})
+									}
+									@field.Field() {
+										@field.Label(field.LabelProps{For: "enroll-major"}) {
+											ID jurusan
+										}
+										@input.Input(input.Props{ID: "enroll-major", Name: "major_id", Class: "min-h-11", Required: true, Attributes: templ.Attributes{"data-testid": "major-enroll-major"}})
+									}
+									@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "major-enroll-submit"}}) {
+										Daftarkan siswa
+									}
+								</form>
 							</section>
 						}
 					</div>

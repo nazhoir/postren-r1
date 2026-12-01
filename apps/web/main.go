@@ -558,6 +558,9 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	})
 	app.Get("/students", webauth.IssueCSRF(secureCookies), func(c fiber.Ctx) error {
 		data := pages.StudentsData{}
+		if consumeFlash(c, "/students", secureCookies) == "saved" {
+			data.Saved = true
+		}
 		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
 		if err != nil {
 			return authRedirectOrForbidden(c, err)
@@ -628,7 +631,7 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		switch formKind {
 		case "position":
 			action, scope = "position:manage", domain.ScopeFoundation
-		case "academic_year":
+		case "academic_year", "major", "major_enroll":
 			action, scope, targetID = "academic:manage", domain.ScopeInstitution, strings.TrimSpace(c.FormValue("institution_id"))
 		}
 		if !webPermissionAllowed(tctx, d, userID, action, scope, targetID, domain.RolePlatformAdmin, domain.RoleStaff) {
@@ -647,6 +650,29 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 				name = c.FormValue("name")
 			}
 			return createAcademicYear(tctx, c, d, c.FormValue("institution_id"), name, secureCookies)
+		case "major":
+			if d == nil || d.Academic == nil {
+				return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "academic service is not configured")
+			}
+			quota, quotaErr := strconv.Atoi(strings.TrimSpace(c.FormValue("quota")))
+			if quotaErr != nil || quota < 0 {
+				quota = 0
+			}
+			if _, err := d.Academic.CreateMajor(tctx, strings.TrimSpace(c.FormValue("institution_id")), strings.TrimSpace(c.FormValue("major_name")), quota); err != nil {
+				return observability.WriteError(c, fiber.StatusBadRequest, "BAD_REQUEST", "jurusan gagal disimpan")
+			}
+			return flashRedirect(c, "/institutions", "saved", "", secureCookies)
+		case "major_enroll":
+			if d == nil || d.Academic == nil {
+				return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "academic service is not configured")
+			}
+			if _, err := d.Academic.EnrollStudentInMajor(tctx,
+				strings.TrimSpace(c.FormValue("institution_id")),
+				strings.TrimSpace(c.FormValue("student_id")),
+				strings.TrimSpace(c.FormValue("major_id"))); err != nil && !errors.Is(err, domain.ErrConflict) {
+				return observability.WriteError(c, fiber.StatusBadRequest, "BAD_REQUEST", "siswa gagal didaftarkan ke jurusan")
+			}
+			return flashRedirect(c, "/institutions", "saved", "", secureCookies)
 		}
 		errs := login.FieldErrors{}
 		name := strings.TrimSpace(c.FormValue("name"))
@@ -1039,6 +1065,27 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	// Q8: Browser-session API token issuance lives outside /api/v1 behind
 	// HttpOnly session cookie + CSRF double-submit protection so /api/v1
 	// stays 100% cookie-free.
+	app.Post("/app/family/link", webauth.RequireCSRF, func(c fiber.Ctx) error {
+		tctx, userID, err := resolveSessionTenant(c, d, secureCookies)
+		if err != nil {
+			return authRedirectOrForbidden(c, err)
+		}
+		if !webPermissionAllowed(tctx, d, userID, "position:manage", domain.ScopeFoundation, "", domain.RolePlatformAdmin, domain.RoleStaff) {
+			return observability.WriteError(c, fiber.StatusForbidden, "FORBIDDEN", "role tidak diizinkan mengubah relasi keluarga")
+		}
+		if d == nil || d.Family == nil {
+			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "family service is not configured")
+		}
+		link := func(v string) bool { return v == "true" || v == "on" || v == "1" }
+		if err := d.Family.LinkGuardian(tctx,
+			strings.TrimSpace(c.FormValue("guardian_id")),
+			strings.TrimSpace(c.FormValue("student_id")),
+			strings.TrimSpace(c.FormValue("relationship")),
+			link(c.FormValue("primary")), link(c.FormValue("emergency_contact")), link(c.FormValue("cost_bearer"))); err != nil && !errors.Is(err, domain.ErrConflict) {
+			return observability.WriteError(c, fiber.StatusBadRequest, "BAD_REQUEST", "relasi keluarga gagal disimpan")
+		}
+		return flashRedirect(c, "/students", "saved", "", secureCookies)
+	})
 	app.Post("/app/api-tokens", webauth.RequireCSRF, func(c fiber.Ctx) error {
 		if d == nil || d.Organizations == nil || d.Sessions == nil || d.Tokens == nil {
 			return observability.WriteError(c, fiber.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "token service is not configured")
