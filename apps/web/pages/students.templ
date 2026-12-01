@@ -64,6 +64,29 @@ templ Students(data StudentsData) {
 									Atur ulang
 								}
 							</div>
+							<form method="post" action="/app/family/link" data-testid="guardian-link-create" class="flex flex-col gap-3 border border-border bg-card p-4 sm:flex-row sm:items-end">
+								<input type="hidden" name="form" value="guardian_link"/>
+								<div class="flex w-full flex-col gap-1">
+									<label for="guardian-link-guardian" class="text-sm font-semibold">ID wali</label>
+									<input id="guardian-link-guardian" name="guardian_id" required class="h-11 min-h-11 w-full border border-input bg-background px-3 text-sm" data-testid="guardian-link-guardian"/>
+								</div>
+								<div class="flex w-full flex-col gap-1">
+									<label for="guardian-link-student" class="text-sm font-semibold">ID siswa</label>
+									<input id="guardian-link-student" name="student_id" required class="h-11 min-h-11 w-full border border-input bg-background px-3 text-sm" data-testid="guardian-link-student"/>
+								</div>
+								<div class="flex w-full flex-col gap-1">
+									<label for="guardian-link-relationship" class="text-sm font-semibold">Relasi</label>
+									<input id="guardian-link-relationship" name="relationship" value="guardian" required class="h-11 min-h-11 w-full border border-input bg-background px-3 text-sm" data-testid="guardian-link-relationship"/>
+								</div>
+								<label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="emergency_contact" value="true"/> Kontak darurat</label>
+								<label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="cost_bearer" value="true"/> Penanggung biaya</label>
+								@button.Button(button.Props{Type: button.TypeSubmit, Class: "min-h-11", Attributes: templ.Attributes{"data-testid": "guardian-link-submit"}}) {
+									Simpan relasi
+								}
+							</form>
+							if data.Saved {
+								<div role="status" aria-live="polite" data-testid="student-saved" class="border border-primary bg-card p-3 text-sm">Data berhasil disimpan.</div>
+							}
 							<div id="student-filter-empty" hidden?={ true } aria-live="polite" data-testid="student-empty" class="hidden flex flex-col items-start gap-3 border border-border bg-card p-6 text-sm">
 								@icon.Search(icon.Props{Class: "size-6 text-muted-foreground", Attributes: templ.Attributes{"aria-hidden": "true"}})
 								<p>Tidak ada siswa yang cocok dengan filter ini. Ubah filter atau atur ulang pencarian.</p>

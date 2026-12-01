@@ -63,6 +63,7 @@ type StudentsData struct {
 	Guardians    []GuardianRelation
 	Institutions []InstitutionOption
 	Teams        []sidebarblock.Team
+	Saved        bool
 	Loading      bool
 	ErrorMessage string
 }
