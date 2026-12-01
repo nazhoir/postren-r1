@@ -674,19 +674,10 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 			}
 			return flashRedirect(c, "/institutions", "saved", "", secureCookies)
 		}
-		errs := login.FieldErrors{}
+		errs := login.ValidateInstitution(c.FormValue("name"), c.FormValue("type"), c.FormValue("education_level"))
 		name := strings.TrimSpace(c.FormValue("name"))
 		typ := strings.TrimSpace(c.FormValue("type"))
 		level := strings.TrimSpace(c.FormValue("education_level"))
-		if name == "" {
-			errs["name"] = "Nama lembaga wajib diisi."
-		}
-		if typ == "" {
-			errs["type"] = "Jenis lembaga wajib diisi."
-		}
-		if level == "" {
-			errs["education_level"] = "Jenjang pendidikan wajib diisi."
-		}
 		if len(errs) == 0 && (d == nil || d.Organizations == nil) {
 			errs["form"] = "Layanan lembaga belum tersedia."
 		}
@@ -809,16 +800,10 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 		institutionID := strings.TrimSpace(c.FormValue("institution_id"))
 		date := strings.TrimSpace(c.FormValue("date"))
 		status := webAttendanceStatus[strings.ToLower(strings.TrimSpace(c.FormValue("status")))]
-		errs := login.FieldErrors{}
-		if studentID == "" {
-			errs["student_id"] = "Siswa wajib dipilih."
-		}
+		errs := login.ValidateAttendance(studentID, date, c.FormValue("status"))
 		day, dateErr := time.Parse("2006-01-02", date)
 		if dateErr != nil {
 			errs["date"] = "Tanggal harus berformat YYYY-MM-DD."
-		}
-		if status == "" {
-			errs["status"] = "Status kehadiran tidak dikenal."
 		}
 		if len(errs) == 0 && (d == nil || d.Attendance == nil) {
 			errs["form"] = "Layanan absensi belum tersedia."

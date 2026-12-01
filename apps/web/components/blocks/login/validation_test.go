@@ -69,3 +69,23 @@ func TestAriaFor(t *testing.T) {
 		t.Fatalf("unexpected ARIA attributes: %v", attrs)
 	}
 }
+
+func TestValidateInstitutionAndAttendance(t *testing.T) {
+	inst := ValidateInstitution(" ", "", "")
+	for _, field := range []string{"name", "type", "education_level"} {
+		if !inst.Has(field) || inst[field] == "" {
+			t.Fatalf("institution validation missing %q: %v", field, inst)
+		}
+	}
+	if errs := ValidateInstitution(" SD Melati ", "school", "SD"); len(errs) != 0 {
+		t.Fatalf("valid institution got errors: %v", errs)
+	}
+
+	att := ValidateAttendance("", "2026-12-01", "present")
+	if !att.Has("student_id") {
+		t.Fatalf("attendance validation missing student_id: %v", att)
+	}
+	if errs := ValidateAttendance("user-1", "2026-12-01", "present"); len(errs) != 0 {
+		t.Fatalf("valid attendance got errors: %v", errs)
+	}
+}
