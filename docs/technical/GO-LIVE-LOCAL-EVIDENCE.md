@@ -83,3 +83,19 @@ npx playwright test --project=chromium --workers=1 --retries=0 \
 ```
 
 Batas tetap: ini bukti mesin pengembangan yang **ditetapkan** sebagai staging, bukan staging/produksi nyata. `BL-004` tetap `OPEN` untuk cakupan produksi dan `BL-006` tetap `REOPENED` untuk pilot nyata. Tidak ada tanda tangan atau persona faker yang dijadikan bukti komitmen.
+
+## 6. Penutupan R1 lokal dan pintu masuk staging
+
+R1 dinyatakan selesai dalam tier `LOCAL ACCEPTED` (`D-072`): 51 task `DONE` dengan bukti unit/integrasi, E2E 4 browser, dan CI 4/4; `TASK-040` tetap `IN PROGRESS` karena UAT pilot nyata ditunda pasca-R1. `DONE` tidak berarti `PRODUCTION READY`.
+
+Prasyarat yang diverifikasi sebelum `compose.prod.yml` bisa dijalankan:
+
+```
+docker compose --env-file .env -f compose.prod.yml config --quiet
+  → gagal: PLATFORM_DATABASE_URL, SMTP_USER, SMTP_PASSWORD,
+    POSTGRES_PLATFORM_ADMIN_PASSWORD, APP_DOMAIN, ACME_EMAIL kosong
+docker/db/certs/ → belum ada (CA/server cert belum dibuat)
+docker/caddy/Caddyfile → memakai ACME external; tidak bisa untuk domain *.localhost
+```
+
+Jadi simulasi staging lokal memerlukan: (1) env staging yang lengkap dengan nilai development, (2) sertifikat self-signed / `tls internal` lewat override Caddyfile lokal, dan (3) keputusan apakah `X-Forwarded-For` dari container Caddy sudah masuk allowlist `TRUSTED_PROXY_CIDR`. Ini belum dilakukan—tidak ada klaim staging hijau.
