@@ -17,6 +17,8 @@ User Acceptance Testing (UAT) R1 membuktikan bahwa alur operasional inti Postren
 > [!WARNING]
 > Sesuai keputusan **Q3**, blocker `BL-006` tetap dibuka kembali hingga **yayasan pilot nyata** terakuisisi dan dikonfirmasi secara tertulis sebelum UAT Go-Live R1 dimulai. Sesuai instruksi PO, identitas di §2.1–§2.2 kini memakai **data faker berlabel** untuk latihan lokal. Data ini **bukan komitmen, bukan peserta nyata, dan bukan tanggal nyata**; tidak boleh dipakai untuk menutup `BL-006` atau menandatangani tabel Go / No-Go.
 
+> **Penundaan (`D-072`, 1 Des 2026)**: eksekusi UAT pilot nyata dan seluruh persiapan staging dilaksanakan **setelah R1** sesuai instruksi PO. R1 dinyatakan selesai dalam tier `LOCAL ACCEPTED` berdasarkan bukti lokal; tier `PRODUCTION READY` baru dapat dipertimbangkan setelah `BL-004` dan `BL-006` ditutup dengan bukti nyata. Tabel sign-off di §7 tetap `[TBD]`.
+
 ### 2.1 Profil Yayasan Pilot (data faker untuk latihan lokal)
 
 | Item | Nilai / Target |

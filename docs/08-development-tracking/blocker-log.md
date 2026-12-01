@@ -16,6 +16,8 @@ Terakhir diperbarui: 30 November 2026 (Rekonsiliasi R1)
 
 > **Aturan**: Task dengan blocker berstatus `OPEN` atau `REOPENED` tidak boleh dinyatakan `DONE` sebelum resolusi terverifikasi dengan bukti nyata.
 
+> **Penundaan pasca-R1 (`D-072`, 1 Des 2026)**: PO meminta R1 diselesaikan lebih dulu dengan bukti lokal, lalu staging dilaksanakan setelah R1. `BL-004` dan `BL-006` tetap `OPEN`/`REOPENED`, bukan dihapus, dan menjadi blocker fase pasca-R1. Status `DONE` pada task R1 berarti `LOCAL ACCEPTED`, bukan `PRODUCTION READY`.
+
 > **Catatan Vercel (30 Nov 2026)**: Project lama `app-postren` belum dihapus dan tetap menjadi catatan PO, dilacak di `TASK-052`. Ini bukan blocker untuk merge kode: PR #1–#10 sudah MERGED dengan CI `develop` 4/4 job SUCCESS dan branch protection aktif. Penghapusan menunggu konfirmasi PO terpisah. `BL-003` tetap `RESOLVED` dan `BL-006` tetap `REOPENED`.
 
 ## Data yang harus diisi (1 Desember 2026)
