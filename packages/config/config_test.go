@@ -151,6 +151,7 @@ func TestLoadPoolPIIAndS3Fields(t *testing.T) {
 	t.Setenv("S3_ACCESS_KEY", "minio-key")
 	t.Setenv("S3_SECRET_KEY", "minio-secret")
 	t.Setenv("S3_REGION", "ap-southeast-3")
+	t.Setenv("TRUSTED_PROXY_CIDR", "172.18.0.0/16")
 
 	cfg, err := Load()
 	if err != nil {
@@ -162,6 +163,9 @@ func TestLoadPoolPIIAndS3Fields(t *testing.T) {
 	if cfg.PlatformDatabaseURL == "" || cfg.S3Endpoint != "http://minio:9000" || cfg.S3Bucket != "postren-files" ||
 		cfg.S3AccessKey != "minio-key" || cfg.S3SecretKey != "minio-secret" || cfg.S3Region != "ap-southeast-3" {
 		t.Fatalf("unexpected platform/s3 config: %+v", cfg)
+	}
+	if cfg.TrustedProxyCIDR != "172.18.0.0/16" {
+		t.Fatalf("TrustedProxyCIDR = %q, want 172.18.0.0/16", cfg.TrustedProxyCIDR)
 	}
 }
 

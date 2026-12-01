@@ -409,9 +409,17 @@ func newApp(cfg config.Config, deps ...*api.Deps) *fiber.App {
 	if len(deps) > 0 {
 		d = deps[0]
 	}
-	app := fiber.New(fiber.Config{
-		ReadTimeout: 5 * time.Second,
-	})
+	appCfg := fiber.Config{ReadTimeout: 5 * time.Second}
+	// Behind Caddy, c.IP() must use X-Forwarded-For from the trusted proxy
+	// allowlist; otherwise every client shares the proxy IP and rate limits
+	// become global. Without a configured CIDR, headers are ignored entirely.
+	if cidr := strings.TrimSpace(cfg.TrustedProxyCIDR); cidr != "" {
+		appCfg.TrustProxy = true
+		appCfg.ProxyHeader = fiber.HeaderXForwardedFor
+		appCfg.TrustProxyConfig = fiber.TrustProxyConfig{Proxies: []string{cidr}}
+		appCfg.EnableIPValidation = true
+	}
+	app := fiber.New(appCfg)
 
 	app.Use(observability.Middleware())
 

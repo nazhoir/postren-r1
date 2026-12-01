@@ -1058,3 +1058,38 @@ func TestActiveFoundationCookieResolutionSecurityAndReevaluation(t *testing.T) {
 		t.Fatalf("expected POST /login to clear stale active_foundation cookie, got %+v", cleared)
 	}
 }
+
+func TestTrustedProxyUsesForwardedForOnlyFromAllowlist(t *testing.T) {
+	cfg := testConfig()
+	// app.Test connects from 0.0.0.0, so allowlist that peer in this unit test.
+	cfg.TrustedProxyCIDR = "0.0.0.0/32"
+	app := newApp(cfg)
+	app.Get("/__ip", func(c fiber.Ctx) error { return c.SendString(c.IP()) })
+
+	req := httptest.NewRequest(http.MethodGet, "/__ip", nil)
+	req.Header.Set(fiber.HeaderXForwardedFor, "203.0.113.9")
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if got := strings.TrimSpace(string(body)); got != "203.0.113.9" {
+		t.Fatalf("c.IP() = %q, want 203.0.113.9 from trusted proxy", got)
+	}
+
+	// Without a configured CIDR, X-Forwarded-For must be ignored entirely.
+	plain := newApp(testConfig())
+	plain.Get("/__ip", func(c fiber.Ctx) error { return c.SendString(c.IP()) })
+	req2 := httptest.NewRequest(http.MethodGet, "/__ip", nil)
+	req2.Header.Set(fiber.HeaderXForwardedFor, "203.0.113.9")
+	resp2, err := plain.Test(req2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+	body2, _ := io.ReadAll(resp2.Body)
+	if got := strings.TrimSpace(string(body2)); got == "203.0.113.9" {
+		t.Fatalf("c.IP() = %q, X-Forwarded-For must be ignored without allowlist", got)
+	}
+}
