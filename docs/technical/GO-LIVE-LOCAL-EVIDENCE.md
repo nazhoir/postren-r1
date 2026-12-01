@@ -98,4 +98,19 @@ docker/db/certs/ → belum ada (CA/server cert belum dibuat)
 docker/caddy/Caddyfile → memakai ACME external; tidak bisa untuk domain *.localhost
 ```
 
-Jadi simulasi staging lokal memerlukan: (1) env staging yang lengkap dengan nilai development, (2) sertifikat self-signed / `tls internal` lewat override Caddyfile lokal, dan (3) keputusan apakah `X-Forwarded-For` dari container Caddy sudah masuk allowlist `TRUSTED_PROXY_CIDR`. Ini belum dilakukan—tidak ada klaim staging hijau.
+Simulasi staging lokal sudah dijalankan dengan: `docker/db/certs/` (CA + server self-signed untuk `pilot.localhost`, `*.pilot.localhost`, `db`), `compose.staging.local.yml` (menyalin kunci ke `/tmp` dengan izin 0600 karena bind mount Windows selalu 0777), `docker/caddy/Caddyfile.local` (`tls internal`), dan `.staging.env` (gitignored, berisi nilai development + `APP_DOMAIN=pilot.localhost`, `TRUSTED_PROXY_CIDR=172.23.0.0/16`).
+
+```
+docker compose -p postren-staging --env-file .staging.env \
+  -f compose.prod.yml -f compose.staging.local.yml --profile migrate run --rm migrate
+  → 14/u migrasi berhasil, exit 0
+psql seed.sql + seed_tenant_b.sql → exit 0
+docker compose ... up -d app caddy → db/app/caddy healthy
+curl -sk https://pilot.localhost/healthz → 200
+curl -sk https://pilot.localhost/readyz  → 200
+  {"status":"ready","db_pool":{"open":6,"idle":6,"in_use":0}}
+```
+
+Bug yang ditemukan saat simulasi: `docker/db/init/01-app-role.sh` ber-ending CRLF sehingga `set -eu` gagal di Alpine `/bin/sh` dan role `postren_app`/`postren_platform_admin` tidak pernah dibuat. File sudah dikonversi ke LF.
+
+Batas: ini simulasi staging dengan sertifikat self-signed dan kredensial development—bukan staging produksi. `BL-004`/`BL-006` tetap terbuka, tabel Go/No-Go tetap `[TBD]`.
